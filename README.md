@@ -1,7 +1,10 @@
 # Langit Nusantara — Make the best flight game
 
-Game penerbangan arcade original untuk bounty make.fun
-“Make the best flight game” ($500, tutup Sabtu 28 Nov 2026 jam 07:57 WIB).
+[![make.fun](https://make.fun/badge/best-flight-game-20261126-0057.svg)](https://make.fun/bounty/best-flight-game-20261126-0057)
+[![Rank](https://make.fun/badge/best-flight-game-20261126-0057/abdilahserkan-alt/langit-nusantara/rank.svg)](https://make.fun/bounty/best-flight-game-20261126-0057)
+[![Reward](https://make.fun/badge/best-flight-game-20261126-0057/abdilahserkan-alt/langit-nusantara/reward.svg)](https://make.fun/bounty/best-flight-game-20261126-0057)
+
+Game penerbangan arcade original untuk bounty [make.fun “Make the best flight game”](https://make.fun/bounty/best-flight-game-20261126-0057) ($500, tutup Sabtu 28 Nov 2026 jam 07:57 WIB).
 
 Terbangkan pesawat kecil di atas laut dan kepulauan Indonesia, lewati
 8 ring emas, lalu turun dan mendarat di runway sebelum waktu habis
@@ -50,10 +53,6 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 Repo GitHub pemilik entri: `abdilahserkan-alt`
 (make.fun sudah login sebagai @abdilahserkan-alt).
-Yang masih harus dilakukan Adrian sebelum submit:
-
-1. Hubungkan Solana wallet di profil make.fun (Phantom → Create a new
-   wallet → simpan seed phrase sendiri, jangan dibagikan).
-2. Buat repo publik baru di GitHub `abdilahserkan-alt`, push entri ini.
-3. Ambil kit make.fun, jalankan submit via CLI sebelum Round 1
-   (Kamis 26 Nov 19:57 WIB) — atau Round 2 (Jumat 27 Nov 07:57 WIB).
+Wallet Solana sudah terhubung ke akun make.fun, repo ini sudah
+di-push, dan entri disubmit lewat dialog “Submit an entry” di
+halaman bounty dengan commit terbaru dan bundle transkrip.
