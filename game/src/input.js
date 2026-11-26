@@ -4,6 +4,7 @@
 // Mouse: moving the pointer steers, clicking confirms / starts.
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
+export const ACTION_MUTE = 4;
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -12,6 +13,7 @@ const DOWN = new Set(['ArrowDown', 'KeyS']);
 const BOOST = new Set(['ShiftLeft', 'ShiftRight']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
+const MUTE = new Set(['KeyM']);
 
 export function createInput(target) {
   let left = false;
@@ -33,6 +35,8 @@ export function createInput(target) {
       if (!event.repeat) actions |= ACTION_CONFIRM;
     } else if (PAUSE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_PAUSE;
+    } else if (MUTE.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_MUTE;
     } else return;
     event.preventDefault();
   });

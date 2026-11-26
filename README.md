@@ -7,21 +7,42 @@
 Game penerbangan arcade original untuk bounty [make.fun “Make the best flight game”](https://make.fun/bounty/best-flight-game-20261126-0057) ($500, tutup Sabtu 28 Nov 2026 jam 07:57 WIB).
 
 Terbangkan pesawat kecil di atas laut dan kepulauan Indonesia, lewati
-8 ring emas, lalu turun dan mendarat di runway sebelum waktu habis
-(150 detik). Jatuh ke laut menghilangkan 1 dari 3 nyawa.
+12 ring emas, buru 2 ring bonus tersembunyi, hindari awan badai dan
+hembusan angin, hemat bahan bakar — lalu turun dan mendarat di runway
+sebelum waktu habis (120 detik). Jatuh ke laut menghilangkan 1 dari 3
+nyawa. Ring beruntun membangun kombo skor hingga x3; setiap ring
+menambah waktu dan mengisi bahan bakar.
+
+## Fitur
+
+- **Visual**: langit gradasi dengan matahari dan sinar, laut beranimasi
+  dengan kilau matahari, pulau detail (pantai, pohon palem, desa nelayan,
+  gunung berapi berasap), awan bergerak, burung, bayangan pesawat di laut,
+  jejak asap (contrail), lampu runway, windsock, dan menara kontrol.
+- **Gameplay**: 12 ring + 2 ring bonus, angin yang mendorong pesawat,
+  awan badai (turbulensi + melambat), bahan bakar (boost menguras tangki,
+  ring mengisi ulang, tangki kosong = melayang), kombo skor, bonus waktu,
+  dan progress bar rute.
+- **Audio**: suara mesin, angin, denting ring, dan fanfare — semuanya
+  disintesis WebAudio di dalam kode, tanpa file dan tanpa network.
+- **Polish**: layar judul animasi, menu jeda, layar akhir dengan rincian
+  skor (ring, bonus, kombo maks, bonus bahan bakar dan waktu), panah
+  penunjuk ring berikutnya, peringatan bahan bakar dan turbulensi, getar
+  layar dan kilat merah saat jatuh.
 
 ## Cara main
 
 - `← →` / `A D` — belok (atau gerakkan mouse)
 - `↑ ↓` / `W S` — naik / turun
-- `Shift` — tambah gas
+- `Shift` — tambah gas (menguras bahan bakar lebih cepat)
 - `P` / `Esc` — jeda
+- `M` — suara hidup/mati
 - `Space` / klik — mulai / main lagi
 
 HUD menampilkan ALT (ketinggian, meter), SPD (kecepatan, knot),
-HDG (heading, derajat), skor, ring yang dilewati, waktu, dan nyawa.
-Panel instrumen di bawah layar menampilkan artificial horizon,
-altimeter, kecepatan, heading, throttle, dan nyawa.
+HDG (heading, derajat), skor, ring yang dilewati, bahan bakar, angin,
+dan waktu. Panel instrumen di bawah layar menampilkan artificial horizon,
+altimeter, kecepatan, heading, throttle, bahan bakar, dan nyawa.
 
 ## Main lokal
 

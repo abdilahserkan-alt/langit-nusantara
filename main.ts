@@ -3,8 +3,9 @@
 // and its ES modules, no library and no network request), and the program hands it in. It copies
 // game/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
 // summary the judge reads, with the vendored make.fun library. Fly a prop plane over Indonesian
-// islands, through 8 golden rings, then land on the runway: chase view, lit cockpit instruments,
-// and ALT / SPD / HDG on the HUD, with title, play, pause and game-over screens.
+// islands, through 12 golden rings and 2 hidden bonus rings, past storm clouds and gusts, then
+// land on the runway: chase view, lit cockpit instruments, and ALT / SPD / HDG on the HUD, with
+// title, play, pause and game-over screens.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

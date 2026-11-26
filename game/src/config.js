@@ -1,7 +1,8 @@
 // Langit Nusantara — tuning numbers and colours in one place.
 // A fixed 1280x720 logical field; the renderer scales it to the window.
 // Original arcade flight game: fly a small prop plane over Indonesian
-// islands, through 8 golden target rings, then land on the runway.
+// islands, through 12 golden target rings (plus 2 hidden bonus rings),
+// past storm clouds and gusts, then land on the runway.
 export const FIELD = { width: 1280, height: 720 };
 
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
@@ -11,39 +12,73 @@ export const PLANE = {
   startAlt: 600, // metres
   minAlt: 80,
   maxAlt: 2400,
-  lateralSpeed: 85, // m/s sideways at full steer
-  climbSpeed: 55, // m/s vertical at full pitch
+  lateralSpeed: 100, // m/s sideways at full steer
+  climbSpeed: 75, // m/s vertical at full pitch
   baseSpeed: 62, // m/s forward at throttle 0.65
   speedPerThrottle: 55,
   invulnerable: 2,
 };
 
 export const LIVES = 3;
-export const RING_COUNT = 8;
+export const RING_COUNT = 12;
 export const RING_RADIUS = 75; // metres
 export const RING_SPACING = 300; // metres along the course
 export const RING_FIRST_Z = 420;
+export const BONUS_RING_COUNT = 2; // hidden red-gold rings off the main line
+export const BONUS_RING_RADIUS = 55;
 export const RUNWAY_Z = RING_FIRST_Z + RING_COUNT * RING_SPACING + 420;
 export const RUNWAY_LENGTH = 420;
 export const RUNWAY_HALF_WIDTH = 55;
-export const TIME_LIMIT = 150; // seconds to finish the course
+export const TIME_LIMIT = 120; // seconds to finish the course
+export const TIME_BONUS_PER_RING = 4; // seconds added per ring passed
+
+export const FUEL = {
+  max: 100,
+  drain: 1.0, // per second at cruise
+  boostDrain: 2.4, // extra per second while boosting
+  perRing: 8, // refuel on each ring passed
+  lowWarn: 25, // warning threshold
+  emptyThrottle: 0.45, // max throttle once the tank is dry (glide)
+};
+
+export const WIND = {
+  max: 16, // m/s lateral gust at its strongest
+  drift: 0.55, // how much of the wind pushes the plane sideways
+};
+
+export const STORM_COUNT = 6; // dark storm clouds drifting near the course
+export const STORM_RADIUS = 130; // metres; inside one: turbulence + slowdown
 
 export const SCORE_RING = 100;
+export const SCORE_BONUS_RING = 250;
 export const SCORE_LAND = 250;
+export const SCORE_FUEL_PER_UNIT = 2; // landing bonus per fuel unit left
+export const SCORE_TIME_PER_SECOND = 5; // landing bonus per second left
+export const COMBO_MAX = 3; // consecutive rings multiply ring score up to x3
 
 export const PALETTE = {
   backdrop: '#0b1020',
-  skyTop: '#1d4e89',
-  skyMid: '#5ea3d8',
-  skyLow: '#bfe3f2',
-  sea: '#1e6f8e',
-  seaDeep: '#155a75',
+  skyTop: '#123a6e',
+  skyMid: '#3f8fd0',
+  skyLow: '#cfe9f7',
+  sunset: '#ffb454',
+  sea: '#1b6b8c',
+  seaDeep: '#12506e',
+  seaGlitter: '#ffe9a8',
   island: '#2e7d4f',
   islandSand: '#e8d49a',
   islandHill: '#256b43',
+  islandHillLight: '#3a9a5e',
+  palm: '#1f6b38',
+  house: '#f4ead8',
+  houseRoof: '#c0392b',
+  volcano: '#5a4a52',
   cloud: '#ffffff',
+  storm: '#4a4a62',
+  stormDark: '#33334a',
   ring: '#f2c94c',
   ringNext: '#ffd94d',
+  bonusRing: '#ff7a59',
   runway: '#3a3f4a',
   runwayLine: '#f5f5f5',
   planeBody: '#e8eef4',
@@ -56,6 +91,7 @@ export const PALETTE = {
   muted: '#aab4c4',
   good: '#7ddc8a',
   warn: '#ffb454',
+  danger: '#ff5a5a',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

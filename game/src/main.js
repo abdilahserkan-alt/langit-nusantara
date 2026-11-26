@@ -4,12 +4,14 @@
 //
 // ?seed=N fixes the islands, clouds and rings. ?shot=start|play|end (with &seed=N) stages that
 // scene instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, LIVES, STEP } from './config.js';
+// window.__langit exposes the live state for automated checks (read-only).
+import { BEST_KEY, LIVES, RING_COUNT, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_HIT, EVENT_OVER, EVENT_RING, EVENT_WIN } from './world.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
+import { createWorld, EVENT_BONUS, EVENT_HIT, EVENT_LOW_FUEL, EVENT_OVER, EVENT_RING, EVENT_WIN } from './world.js';
+import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
+import { createAudio } from './audio.js';
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
 const MAX_FRAME = 0.25;
@@ -23,6 +25,7 @@ const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const world = createWorld(createRandom(seed));
 const renderer = createRenderer(canvas);
+const audio = createAudio();
 
 function readBest() {
   try {
@@ -59,15 +62,30 @@ function runGame() {
   let accumulator = 0;
   let last = performance.now();
 
+  // Read-only hook for automated playtests (headless verification).
+  window.__langit = {
+    get state() {
+      return world.state;
+    },
+    get screen() {
+      return screen;
+    },
+    get best() {
+      return best;
+    },
+  };
+
   function announce(message) {
     status.textContent = message;
   }
 
   function startGame() {
+    audio.unlock();
+    audio.click();
     world.reset();
     accumulator = 0;
     screen = SCREEN_PLAY;
-    announce(`Terbang! ${LIVES} nyawa. Lewati 8 ring emas lalu mendarat.`);
+    announce(`Terbang! ${LIVES} nyawa. Lewati ${RING_COUNT} ring emas lalu mendarat.`);
   }
 
   function endGame() {
@@ -76,6 +94,7 @@ function runGame() {
       best = world.state.score;
       saveBest(best);
     }
+    if (world.state.won) audio.win();
     announce(world.state.won
       ? `Misi selesai! Skor ${world.state.score}. Terbaik ${best}.`
       : `Penerbangan berakhir. Skor ${world.state.score}. Terbaik ${best}.`);
@@ -83,6 +102,10 @@ function runGame() {
 
   function handleActions() {
     const actions = input.takeActions();
+    if (actions & ACTION_MUTE) {
+      audio.setMuted(!audio.isMuted());
+      announce(audio.isMuted() ? 'Suara mati.' : 'Suara hidup.');
+    }
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
       screen = SCREEN_PAUSED;
@@ -96,13 +119,26 @@ function runGame() {
   function step() {
     if (screen === SCREEN_TITLE) {
       world.step(STEP, { steer: 0, pitch: 0, boost: false }, true);
+      audio.update(0.65, 175, false);
       return;
     }
     const events = world.step(STEP, input.controls(), false);
+    const plane = world.state.plane;
+    audio.update(plane.throttle, plane.speed, true);
     if (events & EVENT_OVER) endGame();
     else if (events & EVENT_WIN) endGame();
-    else if (events & EVENT_RING) announce(`Ring! ${world.state.ringsPassed} dari 8. Skor ${world.state.score}.`);
-    else if (events & EVENT_HIT) announce(world.state.lives === 1 ? 'Jatuh! 1 nyawa tersisa.' : `Jatuh! ${world.state.lives} nyawa tersisa.`);
+    else if (events & EVENT_RING) {
+      audio.ring(plane.combo);
+      announce(`Ring! ${world.state.ringsPassed} dari ${RING_COUNT}. Skor ${world.state.score}.`);
+    } else if (events & EVENT_BONUS) {
+      audio.bonus();
+      announce(`Ring bonus! +250. Skor ${world.state.score}.`);
+    } else if (events & EVENT_HIT) {
+      audio.crash();
+      announce(world.state.lives === 1 ? 'Jatuh! 1 nyawa tersisa.' : `Jatuh! ${world.state.lives} nyawa tersisa.`);
+    } else if (events & EVENT_LOW_FUEL) {
+      announce('Bahan bakar menipis! Lewati ring untuk isi ulang.');
+    }
   }
 
   function frame(now) {
@@ -117,6 +153,7 @@ function runGame() {
       }
     } else {
       accumulator = 0;
+      audio.update(0.65, 0, false);
     }
     renderer.draw(world.state, screen, best);
   }

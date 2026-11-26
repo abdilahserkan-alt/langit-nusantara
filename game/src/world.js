@@ -1,38 +1,65 @@
 // The game's rules and state, with no drawing and no browser in it.
-// The plane flies forward (+z) over a sea with seeded islands and clouds,
-// through 8 golden rings, then lands on the runway. step() advances one
-// fixed step and returns what happened as bit flags.
+// The plane flies forward (+z) over a sea with seeded islands, clouds and
+// storm cells, through 12 golden rings (plus 2 hidden bonus rings), then
+// lands on the runway. step() advances one fixed step and returns what
+// happened as bit flags.
 import {
-  LIVES, PLANE, RING_COUNT, RING_FIRST_Z, RING_RADIUS, RING_SPACING,
-  RUNWAY_HALF_WIDTH, RUNWAY_LENGTH, RUNWAY_Z, SCORE_LAND, SCORE_RING, TIME_LIMIT,
+  BONUS_RING_COUNT, BONUS_RING_RADIUS, COMBO_MAX, FUEL, LIVES, PLANE,
+  RING_COUNT, RING_FIRST_Z, RING_RADIUS, RING_SPACING, RUNWAY_HALF_WIDTH,
+  RUNWAY_LENGTH, RUNWAY_Z, SCORE_BONUS_RING, SCORE_FUEL_PER_UNIT, SCORE_LAND,
+  SCORE_RING, SCORE_TIME_PER_SECOND, STORM_COUNT, STORM_RADIUS, TIME_BONUS_PER_RING,
+  TIME_LIMIT, WIND,
 } from './config.js';
 
 export const EVENT_RING = 1;
 export const EVENT_HIT = 2;
 export const EVENT_WIN = 4;
 export const EVENT_OVER = 8;
+export const EVENT_BONUS = 16;
+export const EVENT_LOW_FUEL = 32;
 
 export function createWorld(random) {
   const plane = {
     x: 0, alt: PLANE.startAlt, z: 0, heading: 0, roll: 0, pitch: 0,
     speed: 175, throttle: 0.65, vx: 0, vy: 0, invulnerable: 0,
+    fuel: FUEL.max, combo: 1, shake: 0, flash: 0, inStorm: false,
+    boosting: false, propAngle: 0,
   };
   const rings = [];
-  // Ring altitudes walk smoothly from one ring to the next (at most ~150 m
-  // between neighbours) and trend downward toward the runway, so the next
-  // ring stays in view and reachable, and the final rings set up a landing
-  // approach instead of leaving the plane too high to descend in time.
-  let ringAlt = 350 + random() * 800;
+  // Ring altitudes and lateral positions walk smoothly from one ring to the
+  // next (at most ~110 m altitude and ~150 m sideways between neighbours)
+  // and trend downward toward the runway, so the next ring stays in view
+  // and reachable, and the final rings set up a landing approach instead
+  // of leaving the plane too high to descend in time.
+  let ringAlt = 450 + random() * 400; // first ring stays reachable from the 600 m start
+  let ringX = (random() - 0.5) * 200;
   for (let i = 0; i < RING_COUNT; i += 1) {
     rings.push({
-      x: (random() - 0.5) * 320,
+      x: ringX,
       alt: ringAlt,
       z: RING_FIRST_Z + i * RING_SPACING,
       r: RING_RADIUS,
       passed: false,
       missed: false,
+      bonus: false,
     });
-    ringAlt = Math.max(300, Math.min(1150, ringAlt + (random() - 0.5) * 300 - 80));
+    ringAlt = Math.max(300, Math.min(1150, ringAlt + (random() - 0.5) * 220 - 60));
+    ringX = Math.max(-260, Math.min(260, ringX + (random() - 0.5) * 300));
+  }
+  // Hidden bonus rings: smaller, red-gold, off the main line, worth more.
+  // They sit between two main rings, far to one side and at a different height.
+  const bonusRings = [];
+  for (let i = 0; i < BONUS_RING_COUNT; i += 1) {
+    const anchor = rings[3 + i * 4];
+    bonusRings.push({
+      x: anchor.x + (i === 0 ? -260 : 260),
+      alt: Math.max(250, Math.min(1100, anchor.alt + (i === 0 ? 220 : -200))),
+      z: anchor.z + RING_SPACING / 2,
+      r: BONUS_RING_RADIUS,
+      passed: false,
+      missed: false,
+      bonus: true,
+    });
   }
   const islands = [];
   for (let i = 0; i < 26; i += 1) {
@@ -41,6 +68,9 @@ export function createWorld(random) {
       z: 250 + random() * (RUNWAY_Z + 900),
       size: 90 + random() * 260,
       hill: 0.4 + random() * 0.8,
+      palms: Math.floor(random() * 5),
+      village: random() < 0.35,
+      volcano: random() < 0.14,
     });
   }
   const clouds = [];
@@ -50,13 +80,44 @@ export function createWorld(random) {
       y: 900 + random() * 900, // height above sea, metres
       z: 200 + random() * (RUNWAY_Z + 800),
       size: 60 + random() * 160,
+      drift: 4 + random() * 10, // m/s sideways drift
+      phase: random() * Math.PI * 2,
     });
   }
+  // Storm cells: dark clouds hovering near the course line. Flying through
+  // one shakes the plane and slows it, but never crashes it.
+  const storms = [];
+  for (let i = 0; i < STORM_COUNT; i += 1) {
+    const anchor = rings[1 + i * 2];
+    storms.push({
+      x: anchor.x + (random() - 0.5) * 420,
+      y: anchor.alt + (random() - 0.5) * 260,
+      z: anchor.z + 150 + random() * 200,
+      r: STORM_RADIUS * (0.8 + random() * 0.5),
+      flash: random() * Math.PI * 2,
+    });
+  }
+  // Bird flocks: ambient life, drifting across the sky.
+  const birds = [];
+  for (let i = 0; i < 8; i += 1) {
+    birds.push({
+      x: (random() - 0.5) * 900,
+      y: 500 + random() * 700,
+      z: 300 + random() * (RUNWAY_Z + 400),
+      speed: 6 + random() * 8,
+      phase: random() * Math.PI * 2,
+      size: 5 + random() * 4,
+    });
+  }
+  const particles = [];
+  const trail = []; // contrail points behind the plane, {x, y, z, age}
   const state = {
-    plane, rings, islands, clouds,
+    plane, rings, bonusRings, islands, clouds, storms, birds, particles, trail,
     score: 0, lives: LIVES, level: 1, elapsed: 0,
-    ringsPassed: 0, won: false, timeLeft: TIME_LIMIT,
-    nextRing: 0,
+    ringsPassed: 0, bonusPassed: 0, ringsMissed: 0, won: false,
+    timeLeft: TIME_LIMIT, timeBonus: 0, nextRing: 0,
+    wind: 0, maxCombo: 1, fuelBonus: 0, timeScoreBonus: 0,
+    lowFuelWarned: false,
   };
 
   function reset() {
@@ -71,24 +132,70 @@ export function createWorld(random) {
     plane.vx = 0;
     plane.vy = 0;
     plane.invulnerable = 0;
+    plane.fuel = FUEL.max;
+    plane.combo = 1;
+    plane.shake = 0;
+    plane.flash = 0;
+    plane.inStorm = false;
+    plane.boosting = false;
+    plane.propAngle = 0;
     for (const ring of rings) {
       ring.passed = false;
       ring.missed = false;
     }
+    for (const ring of bonusRings) {
+      ring.passed = false;
+      ring.missed = false;
+    }
+    particles.length = 0;
+    trail.length = 0;
     state.score = 0;
     state.lives = LIVES;
     state.level = 1;
     state.elapsed = 0;
     state.ringsPassed = 0;
+    state.bonusPassed = 0;
+    state.ringsMissed = 0;
     state.won = false;
     state.timeLeft = TIME_LIMIT;
+    state.timeBonus = 0;
     state.nextRing = 0;
+    state.wind = 0;
+    state.maxCombo = 1;
+    state.fuelBonus = 0;
+    state.timeScoreBonus = 0;
+    state.lowFuelWarned = false;
+  }
+
+  /** Lateral wind at a course position: smooth gusts that reverse along the route. */
+  function windAt(z) {
+    return Math.sin(z * 0.0016) * 0.7 * WIND.max
+      + Math.sin(z * 0.00053 + 1.7) * 0.3 * WIND.max;
+  }
+
+  function burst(x, y, z, color, count, speed) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const up = (Math.random() - 0.35) * speed;
+      particles.push({
+        x, y, z, color,
+        vx: Math.cos(angle) * speed * (0.4 + Math.random() * 0.6),
+        vy: up, vz: Math.sin(angle) * speed * 0.4,
+        life: 0.5 + Math.random() * 0.7, age: 0,
+        size: 3 + Math.random() * 6,
+      });
+    }
   }
 
   function crash(events) {
     if (plane.invulnerable > 0) return events;
     state.lives -= 1;
     plane.invulnerable = PLANE.invulnerable;
+    plane.combo = 1;
+    plane.shake = 1;
+    plane.flash = 0.6;
+    burst(plane.x, plane.alt, plane.z, '#ff8a5a', 26, 90);
+    burst(plane.x, plane.alt, plane.z, '#ffffff', 14, 60);
     plane.alt = PLANE.startAlt;
     plane.x = 0;
     plane.vx = 0;
@@ -106,28 +213,87 @@ export function createWorld(random) {
   function step(dt, controls, harmless) {
     let events = 0;
     state.elapsed += dt;
-    state.timeLeft = Math.max(0, TIME_LIMIT - state.elapsed);
+    state.timeLeft = Math.max(0, TIME_LIMIT - state.elapsed + state.timeBonus);
     state.level = 1 + state.ringsPassed;
+    state.wind = windAt(plane.z);
 
     const steer = harmless ? Math.sin(state.elapsed * 0.25) * 0.4 : controls.steer;
     const pitchIn = harmless ? Math.sin(state.elapsed * 0.18) * 0.25 : controls.pitch;
-    if (!harmless && controls.boost) plane.throttle = Math.min(1, plane.throttle + dt * 0.5);
+    plane.boosting = !harmless && controls.boost && plane.fuel > 0;
+    if (plane.boosting) plane.throttle = Math.min(1, plane.throttle + dt * 0.5);
     else plane.throttle = Math.max(0.6, plane.throttle - dt * 0.08);
+    const throttleCap = plane.fuel <= 0 ? FUEL.emptyThrottle : 1;
+    const throttle = Math.min(plane.throttle, throttleCap);
+
+    // Fuel: cruise drain, extra while boosting; a ring refuels.
+    if (!harmless) {
+      plane.fuel = Math.max(0, plane.fuel - dt * (FUEL.drain + (plane.boosting ? FUEL.boostDrain : 0)));
+      if (plane.fuel <= FUEL.lowWarn && !state.lowFuelWarned) {
+        state.lowFuelWarned = true;
+        events |= EVENT_LOW_FUEL;
+      }
+    }
 
     // Arcade flight: steer sets lateral velocity, pitch sets vertical velocity.
     const targetVx = steer * PLANE.lateralSpeed;
     const targetVy = pitchIn * PLANE.climbSpeed;
     plane.vx += (targetVx - plane.vx) * Math.min(1, dt * 4);
     plane.vy += (targetVy - plane.vy) * Math.min(1, dt * 4);
-    plane.x = Math.max(-520, Math.min(520, plane.x + plane.vx * dt));
+    plane.x = Math.max(-520, Math.min(520, plane.x + (plane.vx + state.wind * WIND.drift) * dt));
     plane.alt += plane.vy * dt;
     plane.roll = plane.vx / PLANE.lateralSpeed * 0.55;
     plane.pitch = plane.vy / PLANE.climbSpeed * 0.3;
     plane.heading = ((plane.vx * 0.35) % 360 + 360) % 360;
-    const speedMps = PLANE.baseSpeed + plane.throttle * PLANE.speedPerThrottle;
+    let speedMps = PLANE.baseSpeed + throttle * PLANE.speedPerThrottle;
+    // Storms: turbulence shakes the plane and drags its speed down.
+    plane.inStorm = false;
+    if (!harmless) {
+      for (const storm of storms) {
+        const dx = plane.x - storm.x;
+        const dy = plane.alt - storm.y;
+        const dz = plane.z - storm.z;
+        if (dx * dx + dy * dy + dz * dz < storm.r * storm.r) {
+          plane.inStorm = true;
+          speedMps *= 0.72;
+          plane.shake = Math.max(plane.shake, 0.5);
+          plane.alt += (Math.random() - 0.5) * 26 * dt;
+          break;
+        }
+      }
+    }
     plane.speed = Math.round(speedMps * 1.944); // knots, for the HUD
     plane.z += speedMps * dt;
+    plane.propAngle += dt * (20 + throttle * 40);
     if (plane.invulnerable > 0) plane.invulnerable = Math.max(0, plane.invulnerable - dt);
+    if (plane.shake > 0) plane.shake = Math.max(0, plane.shake - dt * 1.4);
+    if (plane.flash > 0) plane.flash = Math.max(0, plane.flash - dt * 1.2);
+
+    // Contrail: a fading ribbon of points behind the plane.
+    trail.push({ x: plane.x, y: plane.alt, z: plane.z, age: 0 });
+    if (trail.length > 90) trail.shift();
+    for (const point of trail) point.age += dt;
+
+    // Particles age and drift.
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const p = particles[i];
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.vy -= 40 * dt;
+      if (p.age >= p.life) particles.splice(i, 1);
+    }
+
+    // Clouds and birds drift sideways with the wind.
+    for (const cloud of clouds) {
+      cloud.x += cloud.drift * dt;
+      if (cloud.x > 900) cloud.x = -900;
+    }
+    for (const bird of birds) {
+      bird.x += bird.speed * dt;
+      bird.z -= 4 * dt;
+      if (bird.x > 700) bird.x = -700;
+    }
 
     // Rings: judged as the plane crosses each ring's z.
     for (let i = state.nextRing; i < rings.length; i += 1) {
@@ -140,8 +306,32 @@ export function createWorld(random) {
       if (Math.hypot(dx, dy) < ring.r) {
         ring.passed = true;
         state.ringsPassed += 1;
-        state.score += SCORE_RING;
+        state.score += SCORE_RING * plane.combo;
+        state.maxCombo = Math.max(state.maxCombo, plane.combo);
+        plane.combo = Math.min(COMBO_MAX, plane.combo + 1);
+        state.timeBonus += TIME_BONUS_PER_RING;
+        state.timeLeft = Math.max(0, TIME_LIMIT - state.elapsed + state.timeBonus);
+        plane.fuel = Math.min(FUEL.max, plane.fuel + FUEL.perRing);
+        burst(ring.x, ring.alt, ring.z, '#ffd94d', 22, 70);
         events |= EVENT_RING;
+      } else {
+        ring.missed = true;
+        state.ringsMissed += 1;
+        plane.combo = 1;
+      }
+    }
+    // Bonus rings: judged the same way, but they never advance the main line.
+    for (const ring of bonusRings) {
+      if (ring.passed || ring.missed) continue;
+      if (plane.z < ring.z) continue;
+      const dx = plane.x - ring.x;
+      const dy = plane.alt - ring.alt;
+      if (Math.hypot(dx, dy) < ring.r) {
+        ring.passed = true;
+        state.bonusPassed += 1;
+        state.score += SCORE_BONUS_RING;
+        burst(ring.x, ring.alt, ring.z, '#ff7a59', 26, 80);
+        events |= EVENT_BONUS;
       } else {
         ring.missed = true;
       }
@@ -151,7 +341,10 @@ export function createWorld(random) {
       const overRunway = plane.z >= RUNWAY_Z && plane.z <= RUNWAY_Z + RUNWAY_LENGTH;
       if (overRunway && plane.alt < 150 && Math.abs(plane.x) < RUNWAY_HALF_WIDTH) {
         state.won = true;
-        state.score += SCORE_LAND;
+        state.fuelBonus = Math.round(plane.fuel) * SCORE_FUEL_PER_UNIT;
+        state.timeScoreBonus = Math.round(state.timeLeft) * SCORE_TIME_PER_SECOND;
+        state.score += SCORE_LAND + state.fuelBonus + state.timeScoreBonus;
+        burst(plane.x, 10, plane.z, '#ffffff', 30, 70);
         events |= EVENT_WIN | EVENT_OVER;
         return events;
       }
@@ -171,5 +364,5 @@ export function createWorld(random) {
   }
 
   reset();
-  return { state, reset, step };
+  return { state, reset, step, windAt };
 }

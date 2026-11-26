@@ -1,15 +1,19 @@
 // Drawing only: the world's state and the current screen in, pixels out.
 // Chase view: the plane is drawn big at the bottom centre, banking with its
-// roll, over a projected sea, islands, clouds, rings and runway. A cockpit
-// instrument panel sits along the bottom, with ALT / SPD / HDG on the HUD.
-import { FIELD, FONT, LIVES, PALETTE, RING_COUNT, RUNWAY_HALF_WIDTH, RUNWAY_LENGTH, RUNWAY_Z } from './config.js';
+// roll, over a projected sea, islands, clouds, storm cells, rings and
+// runway. A cockpit instrument panel sits along the bottom, with ALT / SPD /
+// HDG on the HUD, plus fuel, wind, combo and a course progress bar.
+import {
+  FIELD, FONT, FUEL, LIVES, PALETTE, PLANE, RING_COUNT, RUNWAY_HALF_WIDTH,
+  RUNWAY_LENGTH, RUNWAY_Z, SCORE_LAND,
+} from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
-const PANEL = { width: 640, top: 150, line: 32, bottom: 66 };
+const PANEL = { width: 680, top: 150, line: 32, bottom: 66 };
 const FOCAL = 620; // perspective focal length, pixels
 
 function cachedLabel(prefix) {
@@ -69,37 +73,86 @@ export function createRenderer(canvas) {
   }
 
   function drawSkySea(state) {
+    const t = state.elapsed;
     const horizonY = 330 - state.plane.pitch * 260;
+    // Sky warms toward the horizon; higher altitude deepens the blue.
     const sky = context.createLinearGradient(0, 0, 0, horizonY);
     sky.addColorStop(0, PALETTE.skyTop);
-    sky.addColorStop(0.6, PALETTE.skyMid);
-    sky.addColorStop(1, PALETTE.skyLow);
+    sky.addColorStop(0.55, PALETTE.skyMid);
+    sky.addColorStop(0.85, PALETTE.skyLow);
+    sky.addColorStop(1, '#ffe0ae');
     context.fillStyle = sky;
     context.fillRect(0, 0, FIELD.width, Math.max(0, horizonY));
-    // Sun
+    // Sun: glow, disc, slow-turning rays.
+    context.save();
+    context.translate(1050, 110);
+    context.fillStyle = 'rgba(255, 243, 196, 0.16)';
+    context.beginPath();
+    context.arc(0, 0, 110, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = 'rgba(255, 243, 196, 0.5)';
+    context.lineWidth = 3;
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2 + t * 0.05;
+      context.beginPath();
+      context.moveTo(Math.cos(a) * 52, Math.sin(a) * 52);
+      context.lineTo(Math.cos(a) * 66, Math.sin(a) * 66);
+      context.stroke();
+    }
     context.fillStyle = '#fff3c4';
     context.beginPath();
-    context.arc(1050, 110, 42, 0, Math.PI * 2);
+    context.arc(0, 0, 42, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = 'rgba(255, 243, 196, 0.25)';
-    context.beginPath();
-    context.arc(1050, 110, 70, 0, Math.PI * 2);
-    context.fill();
+    context.restore();
     // Sea
     const sea = context.createLinearGradient(0, horizonY, 0, FIELD.height);
     sea.addColorStop(0, PALETTE.sea);
     sea.addColorStop(1, PALETTE.seaDeep);
     context.fillStyle = sea;
     context.fillRect(0, horizonY, FIELD.width, FIELD.height - horizonY);
-    context.fillStyle = 'rgba(255,255,255,0.18)';
-    for (let i = 0; i < 14; i += 1) {
-      const y = horizonY + 30 + i * 26;
-      context.fillRect(60 + ((i * 173) % 1100), y, 90 - i * 3, 2);
+    // Sun glitter: a shimmering path on the water below the sun.
+    for (let i = 0; i < 26; i += 1) {
+      const y = horizonY + 24 + i * 15;
+      const spread = 30 + i * 6;
+      const wobble = Math.sin(t * 1.4 + i * 1.3) * 14;
+      const w = 60 - i;
+      context.fillStyle = `rgba(255, 233, 168, ${Math.max(0.05, 0.34 - i * 0.012)})`;
+      context.fillRect(1050 - spread / 2 + wobble, y, Math.max(8, w), 2.5);
+    }
+    // Animated wave glints drifting with the wind.
+    context.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let i = 0; i < 16; i += 1) {
+      const y = horizonY + 26 + i * 24;
+      const x = ((i * 173 + t * (18 + i * 2)) % 1200) - 40;
+      context.fillRect(x, y, 90 - i * 3, 2);
+    }
+    // Hazy distant horizon band.
+    context.fillStyle = 'rgba(207, 233, 247, 0.35)';
+    context.fillRect(0, horizonY - 4, FIELD.width, 6);
+  }
+
+  function drawPalm(x, y, s) {
+    context.strokeStyle = '#7a5230';
+    context.lineWidth = Math.max(1.5, s * 0.12);
+    context.beginPath();
+    context.moveTo(x, y);
+    context.quadraticCurveTo(x + s * 0.08, y - s * 0.5, x + s * 0.18, y - s * 0.8);
+    context.stroke();
+    context.strokeStyle = PALETTE.palm;
+    context.lineWidth = Math.max(1.5, s * 0.14);
+    const tx = x + s * 0.18;
+    const ty = y - s * 0.8;
+    for (let i = -2; i <= 2; i += 1) {
+      context.beginPath();
+      context.moveTo(tx, ty);
+      context.quadraticCurveTo(tx + i * s * 0.28, ty - s * 0.28, tx + i * s * 0.42, ty + s * 0.08);
+      context.stroke();
     }
   }
 
   function drawIslands(state) {
     const plane = state.plane;
+    const t = state.elapsed;
     const list = state.islands.slice().sort((a, b) => b.z - a.z);
     for (const island of list) {
       const dz = island.z - plane.z;
@@ -108,6 +161,13 @@ export function createRenderer(canvas) {
       if (!p) continue;
       const w = island.size * p.s * 2.2;
       const h = w * 0.22 * island.hill + 6;
+      if (w < 6) continue;
+      // Foam ring where the island meets the sea.
+      context.fillStyle = 'rgba(255,255,255,0.35)';
+      context.beginPath();
+      context.ellipse(p.x, p.y, w / 2 + 4, Math.max(3, h * 0.5), 0, 0, Math.PI * 2);
+      context.fill();
+      // Sand beach, green body, shaded hill.
       context.fillStyle = PALETTE.islandSand;
       context.beginPath();
       context.ellipse(p.x, p.y, w / 2, Math.max(3, h * 0.45), 0, 0, Math.PI * 2);
@@ -116,19 +176,67 @@ export function createRenderer(canvas) {
       context.beginPath();
       context.ellipse(p.x, p.y - h * 0.25, w / 2.6, Math.max(3, h * 0.55), 0, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = PALETTE.islandHill;
-      context.beginPath();
-      context.ellipse(p.x - w * 0.12, p.y - h * 0.45, w / 5, Math.max(2, h * 0.5), 0, 0, Math.PI * 2);
-      context.fill();
+      if (island.volcano) {
+        // Volcano cone with a slow smoke column.
+        context.fillStyle = PALETTE.volcano;
+        context.beginPath();
+        context.moveTo(p.x - w * 0.2, p.y - h * 0.3);
+        context.lineTo(p.x, p.y - h * 1.25);
+        context.lineTo(p.x + w * 0.2, p.y - h * 0.3);
+        context.closePath();
+        context.fill();
+        context.fillStyle = 'rgba(240,240,240,0.55)';
+        for (let i = 0; i < 3; i += 1) {
+          const rise = ((t * 14 + i * 16) % 48);
+          context.beginPath();
+          context.arc(p.x + Math.sin(t + i * 2) * 6, p.y - h * 1.25 - rise, 5 + i * 2.5, 0, Math.PI * 2);
+          context.fill();
+        }
+      } else {
+        context.fillStyle = PALETTE.islandHill;
+        context.beginPath();
+        context.ellipse(p.x - w * 0.12, p.y - h * 0.45, w / 5, Math.max(2, h * 0.5), 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = PALETTE.islandHillLight;
+        context.beginPath();
+        context.ellipse(p.x + w * 0.1, p.y - h * 0.5, w / 8, Math.max(2, h * 0.32), 0, 0, Math.PI * 2);
+        context.fill();
+      }
+      // Palm trees along the beach.
+      if (w > 70) {
+        const count = Math.min(island.palms, 4);
+        for (let i = 0; i < count; i += 1) {
+          const px = p.x - w * 0.28 + (i * w * 0.56) / Math.max(1, count - 1);
+          drawPalm(px, p.y - h * 0.1, Math.max(8, h * 0.5));
+        }
+      }
+      // A tiny fishing village on the bigger islands.
+      if (island.village && w > 150) {
+        for (let i = 0; i < 3; i += 1) {
+          const hx = p.x + w * 0.08 + i * w * 0.09;
+          const hy = p.y - h * 0.42;
+          context.fillStyle = PALETTE.house;
+          context.fillRect(hx, hy, w * 0.05, h * 0.22);
+          context.fillStyle = PALETTE.houseRoof;
+          context.beginPath();
+          context.moveTo(hx - 2, hy);
+          context.lineTo(hx + w * 0.025, hy - h * 0.16);
+          context.lineTo(hx + w * 0.05 + 2, hy);
+          context.closePath();
+          context.fill();
+        }
+      }
     }
   }
 
   function drawClouds(state) {
     const plane = state.plane;
+    const t = state.elapsed;
     for (const cloud of state.clouds) {
       const dz = cloud.z - plane.z;
       if (dz < 20 || dz > 4200) continue;
-      const p = project(state, cloud.x - plane.x, cloud.y - plane.alt, dz);
+      const bob = Math.sin(t * 0.5 + cloud.phase) * 18;
+      const p = project(state, cloud.x - plane.x, cloud.y + bob - plane.alt, dz);
       if (!p) continue;
       const r = cloud.size * p.s;
       if (r < 2) continue;
@@ -141,67 +249,273 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawStorms(state) {
+    const plane = state.plane;
+    const t = state.elapsed;
+    // Label only the nearest cell: the one the player must actually dodge.
+    let nearest = null;
+    let nearestDz = Infinity;
+    for (const storm of state.storms) {
+      const dz = storm.z - plane.z;
+      if (dz >= 20 && dz < nearestDz) {
+        nearestDz = dz;
+        nearest = storm;
+      }
+    }
+    for (const storm of state.storms) {
+      const dz = storm.z - plane.z;
+      if (dz < 20 || dz > 4200) continue;
+      const p = project(state, storm.x - plane.x, storm.y - plane.alt, dz);
+      if (!p) continue;
+      // Cap the drawn size: a storm right beside the camera must not
+      // swallow the whole screen as one dark blob.
+      const r = Math.min(storm.r * p.s, 130);
+      if (r < 4) continue;
+      context.fillStyle = 'rgba(74,74,98,0.8)';
+      context.beginPath();
+      context.arc(p.x - r * 0.5, p.y, r * 0.6, 0, Math.PI * 2);
+      context.arc(p.x + r * 0.4, p.y - r * 0.25, r * 0.7, 0, Math.PI * 2);
+      context.arc(p.x + r * 0.95, p.y, r * 0.55, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = 'rgba(90,90,118,0.8)';
+      context.beginPath();
+      context.arc(p.x + r * 0.4, p.y - r * 0.25, r * 0.55, 0, Math.PI * 2);
+      context.arc(p.x - r * 0.1, p.y - r * 0.4, r * 0.4, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = 'rgba(51,51,74,0.85)';
+      context.beginPath();
+      context.arc(p.x, p.y + r * 0.3, r * 0.7, 0, Math.PI * 2);
+      context.fill();
+      // Lightning flicker deep inside the cell.
+      if (Math.sin(t * 0.9 + storm.flash) > 0.965) {
+        context.strokeStyle = 'rgba(255,244,160,0.95)';
+        context.lineWidth = Math.max(2, r * 0.08);
+        context.beginPath();
+        context.moveTo(p.x, p.y + r * 0.2);
+        context.lineTo(p.x - r * 0.2, p.y + r * 0.8);
+        context.lineTo(p.x + r * 0.1, p.y + r * 1.2);
+        context.lineTo(p.x - r * 0.15, p.y + r * 1.8);
+        context.stroke();
+      }
+      if (storm === nearest && nearestDz < 1500) {
+        text('BADAI', p.x, p.y - r - 12, 14, '#ffb454', 'center');
+      }
+    }
+  }
+
+  function drawBirds(state) {
+    const plane = state.plane;
+    const t = state.elapsed;
+    context.strokeStyle = 'rgba(43,52,66,0.8)';
+    context.lineWidth = 2;
+    for (const bird of state.birds) {
+      const dz = bird.z - plane.z;
+      if (dz < 20 || dz > 3000) continue;
+      const p = project(state, bird.x - plane.x, bird.y - plane.alt, dz);
+      if (!p) continue;
+      const r = bird.size * p.s;
+      if (r < 1.5) continue;
+      const flap = Math.sin(t * 6 + bird.phase) * r * 0.5;
+      context.beginPath();
+      context.moveTo(p.x - r, p.y - flap);
+      context.quadraticCurveTo(p.x, p.y + r * 0.4, p.x + r, p.y - flap);
+      context.stroke();
+    }
+  }
+
   function drawRunway(state) {
     const plane = state.plane;
+    const near = project(state, -RUNWAY_HALF_WIDTH - plane.x, -plane.alt, RUNWAY_Z - plane.z);
+    const far = project(state, -RUNWAY_HALF_WIDTH - plane.x, -plane.alt, RUNWAY_Z + RUNWAY_LENGTH - plane.z);
+    if (!near || !far) return;
     const corners = [
-      project(state, -RUNWAY_HALF_WIDTH - plane.x, -plane.alt, RUNWAY_Z - plane.z),
+      near,
       project(state, RUNWAY_HALF_WIDTH - plane.x, -plane.alt, RUNWAY_Z - plane.z),
       project(state, RUNWAY_HALF_WIDTH - plane.x, -plane.alt, RUNWAY_Z + RUNWAY_LENGTH - plane.z),
-      project(state, -RUNWAY_HALF_WIDTH - plane.x, -plane.alt, RUNWAY_Z + RUNWAY_LENGTH - plane.z),
+      far,
     ];
     if (corners.some((c) => c === null)) return;
+    // Approach lights leading to the threshold.
+    context.fillStyle = '#ffffff';
+    for (let d = 300; d >= 60; d -= 60) {
+      const light = project(state, -plane.x, -plane.alt, RUNWAY_Z - d - plane.z);
+      if (light) {
+        context.beginPath();
+        context.arc(light.x, light.y, 3, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
     context.fillStyle = PALETTE.runway;
     context.beginPath();
     context.moveTo(corners[0].x, corners[0].y);
     for (let i = 1; i < 4; i += 1) context.lineTo(corners[i].x, corners[i].y);
     context.closePath();
     context.fill();
+    // Centreline dashes and touchdown zone bars.
     context.strokeStyle = PALETTE.runwayLine;
     context.lineWidth = 3;
     context.beginPath();
     context.moveTo((corners[0].x + corners[1].x) / 2, (corners[0].y + corners[1].y) / 2);
     context.lineTo((corners[2].x + corners[3].x) / 2, (corners[2].y + corners[3].y) / 2);
     context.stroke();
-    // Threshold chevrons at the near end.
     context.fillStyle = PALETTE.runwayLine;
+    const midY = (corners[0].y + corners[2].y) / 2;
+    const midW = (corners[1].x - corners[0].x + corners[3].x - corners[2].x) / 4;
+    context.fillRect(corners[0].x + midW * 0.3, midY - 8, midW * 0.7, 5);
+    context.fillRect(corners[1].x - midW, midY - 8, midW * 0.7, 5);
     context.fillRect(corners[0].x, corners[0].y - 4, corners[1].x - corners[0].x, 4);
+    // Runway number 27 at the near end, when big enough on screen.
+    if (corners[1].x - corners[0].x > 90) {
+      text('27', (corners[0].x + corners[1].x) / 2, corners[0].y + 34, 22, PALETTE.runwayLine, 'center');
+    }
+    // PAPI lights: white when high on approach, red when low.
+    const papi = project(state, -RUNWAY_HALF_WIDTH - 30 - plane.x, -plane.alt, RUNWAY_Z + 60 - plane.z);
+    if (papi) {
+      for (let i = 0; i < 4; i += 1) {
+        context.fillStyle = plane.alt > 150 || i < 2 ? '#ffffff' : '#ff5a5a';
+        context.beginPath();
+        context.arc(papi.x + i * 12, papi.y, 4, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+    // Windsock beside the threshold, leaning with the wind.
+    const sock = project(state, RUNWAY_HALF_WIDTH + 40 - plane.x, -plane.alt, RUNWAY_Z + 20 - plane.z);
+    if (sock) {
+      context.strokeStyle = '#dddddd';
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(sock.x, sock.y);
+      context.lineTo(sock.x, sock.y - 26);
+      context.stroke();
+      context.strokeStyle = '#ff7a29';
+      context.lineWidth = 5;
+      const lean = Math.max(-1, Math.min(1, state.wind / 16));
+      context.beginPath();
+      context.moveTo(sock.x, sock.y - 26);
+      context.lineTo(sock.x + lean * 18, sock.y - 20);
+      context.stroke();
+    }
+    // Control tower and hangars past the far end.
+    const tower = project(state, RUNWAY_HALF_WIDTH + 90 - plane.x, -plane.alt, RUNWAY_Z + RUNWAY_LENGTH + 60 - plane.z);
+    if (tower) {
+      context.fillStyle = '#8a94a6';
+      context.fillRect(tower.x - 8, tower.y - 34, 16, 34);
+      context.fillStyle = '#5ea3d8';
+      context.fillRect(tower.x - 12, tower.y - 44, 24, 10);
+      context.fillStyle = '#6b7686';
+      context.fillRect(tower.x + 22, tower.y - 16, 34, 16);
+      context.fillRect(tower.x - 56, tower.y - 16, 34, 16);
+    }
   }
 
   function drawRings(state) {
     const plane = state.plane;
-    const list = state.rings.slice().sort((a, b) => b.z - a.z);
-    for (const ring of list) {
+    const t = state.elapsed;
+    const all = state.rings.concat(state.bonusRings).slice().sort((a, b) => b.z - a.z);
+    for (const ring of all) {
       const dz = ring.z - plane.z;
       if (dz < 15 || dz > 3600) continue;
       const p = project(state, ring.x - plane.x, ring.alt - plane.alt, dz);
       if (!p) continue;
-      const r = ring.r * p.s;
+      const pulse = 1 + 0.05 * Math.sin(t * 3 + ring.z * 0.01);
+      const r = ring.r * p.s * pulse;
       if (r < 3) continue;
       const isNext = state.rings[state.nextRing] === ring;
-      context.lineWidth = Math.max(2, r * 0.12);
-      context.strokeStyle = ring.passed ? PALETTE.good : isNext ? PALETTE.ringNext : 'rgba(242,201,76,0.55)';
+      const base = ring.bonus ? PALETTE.bonusRing : PALETTE.ring;
+      const color = ring.passed ? PALETTE.good : isNext ? PALETTE.ringNext : base;
+      // Glow halo, then the ring itself.
+      context.strokeStyle = ring.passed ? 'rgba(125,220,138,0.25)' : `${color}44`;
+      context.lineWidth = Math.max(4, r * 0.3);
       context.beginPath();
       context.arc(p.x, p.y, r, 0, Math.PI * 2);
       context.stroke();
-      if (isNext) {
-        context.fillStyle = PALETTE.ringNext;
-        context.beginPath();
-        context.arc(p.x, p.y - r - 14, 5, 0, Math.PI * 2);
-        context.fill();
-        text('NEXT', p.x, p.y - r - 24, 15, PALETTE.ringNext, 'center');
+      context.lineWidth = Math.max(2, r * 0.12);
+      context.strokeStyle = ring.passed ? PALETTE.good : isNext ? PALETTE.ringNext : 'rgba(242,201,76,0.6)';
+      context.beginPath();
+      context.arc(p.x, p.y, r, 0, Math.PI * 2);
+      context.stroke();
+      // Orbiting sparkles on the next ring.
+      if (isNext && r <= 180) {
+        context.fillStyle = '#ffffff';
+        for (let i = 0; i < 3; i += 1) {
+          const a = t * 2 + (i * Math.PI * 2) / 3;
+          context.beginPath();
+          context.arc(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 3, 0, Math.PI * 2);
+          context.fill();
+        }
+        text(ring.bonus ? 'BONUS' : 'NEXT', p.x, p.y - r - 24, 15, PALETTE.ringNext, 'center');
+      } else if (ring.bonus && !ring.passed && r <= 180) {
+        text('BONUS', p.x, p.y - r - 12, 13, PALETTE.bonusRing, 'center');
       }
+    }
+  }
+
+  /** Fading dots for bursts (ring passes, crashes, landing). */
+  function drawParticles(state) {
+    const plane = state.plane;
+    for (const p of state.particles) {
+      const dz = p.z - plane.z;
+      if (dz < 12 || dz > 3000) continue;
+      const q = project(state, p.x - plane.x, p.y - plane.alt, dz);
+      if (!q) continue;
+      const alpha = Math.max(0, 1 - p.age / p.life);
+      context.fillStyle = p.color;
+      context.globalAlpha = alpha;
+      context.beginPath();
+      context.arc(q.x, q.y, Math.max(1.5, p.size * q.s * 0.6), 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+  }
+
+  /** The plane's soft shadow on the sea just below it, shrinking as it climbs. */
+  function drawPlaneShadow(state) {
+    const plane = state.plane;
+    const lift = Math.max(0, 1 - plane.alt / PLANE.maxAlt);
+    const rx = 26 + lift * 70;
+    context.fillStyle = `rgba(11,16,32,${(0.05 + lift * 0.2).toFixed(2)})`;
+    context.beginPath();
+    context.ellipse(FIELD.width / 2 + plane.roll * 40, 598, rx, 8 + lift * 6, 0, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  /** Contrail ribbon streaming from the tail toward the viewer. */
+  function drawContrail(state) {
+    const plane = state.plane;
+    const trail = state.trail;
+    for (let i = 0; i < trail.length; i += 1) {
+      const point = trail[i];
+      // Newest point (end of the array) sits at the tail; older points stream down.
+      const ageFrac = 1 - i / trail.length;
+      const y = 556 + ageFrac * 150;
+      const x = FIELD.width / 2 + (point.x - plane.x) * (1.5 + ageFrac * 7);
+      const alpha = (1 - ageFrac) * 0.32;
+      const radius = 2 + ageFrac * 9;
+      context.fillStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fill();
     }
   }
 
   function drawPlane(state) {
     const plane = state.plane;
+    const t = state.elapsed;
     const cx = FIELD.width / 2;
     const cy = 520;
     context.save();
     context.translate(cx, cy);
     context.rotate(plane.roll);
     if (plane.invulnerable === 0 || Math.floor(plane.invulnerable * 10) % 2 === 1) {
-      // Wings (seen from behind / chase view)
+      // Boost flame flickering behind the tail.
+      if (plane.boosting) {
+        const flick = 0.7 + Math.sin(t * 40) * 0.3;
+        context.fillStyle = `rgba(255, ${Math.round(140 + 60 * flick)}, 40, 0.85)`;
+        context.beginPath();
+        context.ellipse(0, 34, 12 * flick, 22 * flick, 0, 0, Math.PI * 2);
+        context.fill();
+      }
+      // Wings (seen from behind / chase view), with tip lights.
       context.fillStyle = PALETTE.planeRed;
       context.beginPath();
       context.moveTo(-150, 18);
@@ -216,6 +530,14 @@ export function createRenderer(canvas) {
       context.lineTo(30, 14);
       context.lineTo(150, 34);
       context.closePath();
+      context.fill();
+      context.fillStyle = '#ff5a5a';
+      context.beginPath();
+      context.arc(-150, 26, 4, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#7ddc8a';
+      context.beginPath();
+      context.arc(150, 26, 4, 0, Math.PI * 2);
       context.fill();
       // Tail
       context.fillStyle = PALETTE.planeDark;
@@ -247,15 +569,108 @@ export function createRenderer(canvas) {
       context.fillStyle = 'rgba(255,255,255,0.7)';
       context.fillRect(-16, -42, 5, 6);
       context.fillRect(8, -42, 5, 6);
-      // Red stripe + propeller blur
+      // Red stripe
       context.fillStyle = PALETTE.planeRed;
       context.fillRect(-30, -6, 60, 7);
-      context.fillStyle = 'rgba(43,52,66,0.35)';
+      // Spinning propeller blur at the nose.
+      context.save();
+      context.translate(0, -62);
+      context.rotate(plane.propAngle);
+      context.fillStyle = 'rgba(43,52,66,0.3)';
       context.beginPath();
-      context.ellipse(0, -62, 26, 5, 0, 0, Math.PI * 2);
+      context.ellipse(0, 0, 30, 4, 0, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.ellipse(0, 0, 4, 30, 0, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+      context.fillStyle = PALETTE.planeDark;
+      context.beginPath();
+      context.arc(0, -62, 5, 0, Math.PI * 2);
       context.fill();
     }
     context.restore();
+    // Speed lines at high throttle, streaming past the edges.
+    if (plane.throttle > 0.85) {
+      const strength = (plane.throttle - 0.85) / 0.15;
+      context.strokeStyle = `rgba(255,255,255,${(0.25 * strength).toFixed(2)})`;
+      context.lineWidth = 2;
+      for (let i = 0; i < 10; i += 1) {
+        const y = ((i * 97 + t * 900) % 640) + 20;
+        const len = 40 + (i % 3) * 30;
+        context.beginPath();
+        context.moveTo(20 + (i % 2) * 8, y);
+        context.lineTo(20 + (i % 2) * 8 + len, y);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(FIELD.width - 20 - (i % 2) * 8, y + 30);
+        context.lineTo(FIELD.width - 20 - (i % 2) * 8 - len, y + 30);
+        context.stroke();
+      }
+    }
+  }
+
+  function drawProgressBar(state) {
+    const total = RUNWAY_Z + RUNWAY_LENGTH;
+    const x0 = 430;
+    const x1 = 850;
+    const y = 84;
+    context.fillStyle = 'rgba(11,16,32,0.55)';
+    context.fillRect(x0 - 6, y - 5, x1 - x0 + 12, 14);
+    context.fillStyle = 'rgba(255,255,255,0.25)';
+    context.fillRect(x0, y, x1 - x0, 4);
+    context.fillStyle = PALETTE.good;
+    context.fillRect(x0, y, (x1 - x0) * Math.min(1, state.plane.z / total), 4);
+    // Ring ticks.
+    context.fillStyle = PALETTE.ringNext;
+    for (const ring of state.rings) {
+      const rx = x0 + (x1 - x0) * (ring.z / total);
+      context.fillRect(rx - 1, y - 3, 2, 10);
+    }
+    context.fillStyle = '#ffffff';
+    const px = x0 + (x1 - x0) * Math.min(1, state.plane.z / total);
+    context.beginPath();
+    context.arc(px, y + 2, 5, 0, Math.PI * 2);
+    context.fill();
+    // Chequered finish flag at the end of the bar.
+    context.fillStyle = '#222222';
+    context.fillRect(x1 + 8, y - 6, 2, 18);
+    context.fillStyle = '#ffffff';
+    context.fillRect(x1 + 10, y - 6, 14, 6);
+    context.fillRect(x1 + 17, y, 7, 6);
+    context.fillStyle = '#222222';
+    context.fillRect(x1 + 17, y - 6, 7, 6);
+    context.fillRect(x1 + 10, y, 7, 6);
+  }
+
+  /** Arrow at the screen edge toward the next ring when it is off-screen. */
+  function drawNextRingArrow(state) {
+    const next = state.rings[state.nextRing];
+    if (!next) return;
+    const p = project(state, next.x - state.plane.x, next.alt - state.plane.alt, next.z - state.plane.z);
+    if (!p || (p.x > 60 && p.x < FIELD.width - 60 && p.y > 60 && p.y < 560)) return;
+    const cx = FIELD.width / 2;
+    const cy = 330;
+    const dx = p.x - cx;
+    const dy = p.y - cy;
+    const angle = Math.atan2(dy, dx);
+    const ex = cx + Math.cos(angle) * 300;
+    const ey = cy + Math.sin(angle) * 190;
+    context.save();
+    context.translate(ex, ey);
+    context.rotate(angle);
+    context.fillStyle = PALETTE.ringNext;
+    context.beginPath();
+    context.moveTo(18, 0);
+    context.lineTo(-10, -12);
+    context.lineTo(-10, 12);
+    context.closePath();
+    context.fill();
+    context.restore();
+    const dist = Math.max(0, Math.round(next.z - state.plane.z));
+    const dAlt = Math.round(next.alt - state.plane.alt);
+    const arrow = dAlt > 20 ? '▲' : dAlt < -20 ? '▼' : '●';
+    text(`RING ${dist} m  ${arrow} ${Math.abs(dAlt)} m`, ex, ey + 30, 16, PALETTE.ringNext, 'center');
   }
 
   function drawInstruments(state) {
@@ -305,7 +720,12 @@ export function createRenderer(canvas) {
     context.fillRect(860, y0 + 34, 150, 16);
     context.fillStyle = plane.throttle > 0.85 ? PALETTE.warn : PALETTE.good;
     context.fillRect(860, y0 + 34, 150 * plane.throttle, 16);
-    text(`TIME ${Math.ceil(state.timeLeft)}s`, 800, y0 + 88, 20, state.timeLeft < 30 ? PALETTE.warn : PALETTE.text, 'left');
+    // Fuel bar under the throttle bar.
+    text('FUEL', 800, y0 + 88, 20, plane.fuel <= FUEL.lowWarn ? PALETTE.danger : PALETTE.muted, 'left');
+    context.fillStyle = PALETTE.panelEdge;
+    context.fillRect(860, y0 + 70, 150, 16);
+    context.fillStyle = plane.fuel <= FUEL.lowWarn ? PALETTE.danger : plane.fuel < 50 ? PALETTE.warn : PALETTE.good;
+    context.fillRect(860, y0 + 70, 150 * (plane.fuel / FUEL.max), 16);
     // Lives
     text('LIVES', 1060, y0 + 52, 20, PALETTE.muted, 'left');
     for (let life = 0; life < LIVES; life += 1) {
@@ -319,21 +739,39 @@ export function createRenderer(canvas) {
   function drawHud(state) {
     const plane = state.plane;
     context.textBaseline = 'top';
-    // Top-left: score + rings. Top-centre: compass heading. Top-right: ALT/SPD.
+    // Top-left: score + rings + fuel. Top-centre: next ring + progress.
+    // Top-right: ALT/SPD/HDG + wind.
     context.fillStyle = 'rgba(11,16,32,0.55)';
-    context.fillRect(16, 14, 250, 64);
-    context.fillRect(FIELD.width - 266, 14, 250, 64);
+    context.fillRect(16, 14, 250, 92);
+    context.fillRect(FIELD.width - 266, 14, 250, 92);
     text(scoreLabel(state.score), 30, 42, 26, PALETTE.text, 'left');
     text(`RING ${state.ringsPassed}/${RING_COUNT}`, 30, 68, 18, PALETTE.ringNext, 'left');
+    const fuelColor = plane.fuel <= FUEL.lowWarn ? PALETTE.danger : PALETTE.text;
+    text(`FUEL ${Math.round(plane.fuel)}%`, 30, 90, 18, fuelColor, 'left');
+    if (plane.combo > 1) {
+      text(`COMBO x${plane.combo}`, 190, 68, 18, PALETTE.warn, 'left');
+    }
     text(altLabel(Math.round(plane.alt)) + ' m', FIELD.width - 30, 42, 26, PALETTE.text, 'right');
     text(`${spdLabel(plane.speed)} kt  ·  HDG ${String(Math.round(plane.heading) % 360).padStart(3, '0')}°`, FIELD.width - 30, 68, 18, PALETTE.text, 'right');
-    // Next-ring distance
+    const windDir = state.wind >= 0 ? '→' : '←';
+    text(`ANGIN ${windDir} ${Math.abs(Math.round(state.wind * 1.944))} kt`, FIELD.width - 30, 90, 18, PALETTE.muted, 'right');
+    // Next-ring distance / runway callout.
     const next = state.rings[state.nextRing];
     if (next) {
       const dist = Math.max(0, Math.round(next.z - plane.z));
       text(`NEXT RING ${dist} m`, FIELD.width / 2, 42, 22, PALETTE.ringNext, 'center');
     } else if (!state.won) {
       text('RUNWAY AHEAD — DESCEND TO LAND', FIELD.width / 2, 42, 22, PALETTE.good, 'center');
+    }
+    drawProgressBar(state);
+    drawNextRingArrow(state);
+    // Low-fuel and storm warnings.
+    if (plane.fuel <= FUEL.lowWarn && state.lives > 0) {
+      const blink = Math.floor(state.elapsed * 3) % 2 === 0;
+      if (blink) text('BAHAN BAKAR MENIPIS — LEWATI RING UNTUK ISI ULANG', FIELD.width / 2, 120, 20, PALETTE.danger, 'center');
+    }
+    if (plane.inStorm) {
+      text('TURBULENSI — KELUAR DARI AWAN BADAI!', FIELD.width / 2, 146, 20, PALETTE.warn, 'center');
     }
     drawInstruments(state);
   }
@@ -356,30 +794,47 @@ export function createRenderer(canvas) {
   }
 
   const TITLE_LINES = [
-    'Terbang di atas kepulauan Indonesia, lewati 8 ring emas,',
-    'lalu mendarat di runway. Jangan sampai menyentuh laut!',
+    'Terbang di atas kepulauan Indonesia, lewati 12 ring emas,',
+    'buru 2 ring bonus, hindari awan badai, hemat bahan bakar,',
+    'lalu mendarat di runway sebelum waktu habis.',
     '← → / A D belok · ↑ ↓ / W S naik-turun · Shift gas · P jeda',
+    'M suara · Kombo ring beruntun hingga x3 · Angin mendorongmu!',
     '',
   ];
-  const PAUSED_LINES = ['Pesawatmu menunggu di langit.'];
-  const OVER_LINES = ['', '', ''];
+  const PAUSED_LINES = [
+    'Pesawatmu menunggu di langit.',
+    '← → / A D belok · ↑ ↓ / W S naik-turun · Shift gas',
+    'P / Esc lanjut · M suara · Space mulai ulang',
+  ];
+  const OVER_LINES = ['', '', '', '', ''];
 
   /** Paint one frame: sky, sea, islands, runway, rings, plane, HUD or a panel. */
   function draw(state, screen, best) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = PALETTE.backdrop;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
+    // Crash shake.
+    const shake = state.plane.shake;
+    const sx = shake > 0 ? (Math.random() - 0.5) * shake * 16 : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * shake * 12 : 0;
+    context.setTransform(view.scale, 0, 0, view.scale, view.x + sx * view.scale, view.y + sy * view.scale);
     drawSkySea(state);
     drawIslands(state);
     drawRunway(state);
+    drawContrail(state);
     drawClouds(state);
+    // Storms are gameplay obstacles: the title backdrop flies without them
+    // so the cover stays clean.
+    if (screen !== SCREEN_TITLE) drawStorms(state);
+    drawBirds(state);
     drawRings(state);
+    drawParticles(state);
+    drawPlaneShadow(state);
     drawPlane(state);
     if (screen === SCREEN_TITLE) {
-      TITLE_LINES[3] = bestLabel(best);
-      // Lift the panel so the plane below it stays in frame on the cover.
-      drawPanel('LANGIT NUSANTARA', TITLE_LINES, 'Tekan Space atau klik untuk terbang', -70);
+      TITLE_LINES[5] = bestLabel(best);
+      // Lift the panel so the whole plane stays visible below it on the cover.
+      drawPanel('LANGIT NUSANTARA', TITLE_LINES, 'Tekan Space atau klik untuk terbang', -120);
       return;
     }
     drawHud(state);
@@ -389,11 +844,22 @@ export function createRenderer(canvas) {
       OVER_LINES[0] = finalLabel(state.score);
       OVER_LINES[1] = bestLabel(best);
       OVER_LINES[2] = state.won
+        ? `Ring ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 · Kombo maks x${state.maxCombo}`
+        : `Ring dilewati: ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 — coba lagi!`;
+      OVER_LINES[3] = state.won
+        ? `Bonus mendarat +${SCORE_LAND} · Bahan bakar +${state.fuelBonus} · Waktu +${state.timeScoreBonus}`
+        : `Sisa waktu ${Math.ceil(state.timeLeft)} dtk · Bahan bakar ${Math.round(state.plane.fuel)}%`;
+      OVER_LINES[4] = state.won
         ? (state.ringsPassed === RING_COUNT
           ? 'Semua ring dilewati — pendaratan mulus!'
-          : `Pendaratan mulus! Ring dilewati: ${state.ringsPassed}/${RING_COUNT}`)
-        : `Ring dilewati: ${state.ringsPassed}/${RING_COUNT} — coba lagi!`;
+          : `Pendaratan mulus! Ring terlewat: ${state.ringsMissed}`)
+        : 'Jangan menyerah — langit Nusantara menantimu.';
       drawPanel(title, OVER_LINES, 'Tekan Space atau klik untuk terbang lagi');
+    }
+    // Red flash vignette right after a crash.
+    if (state.plane.flash > 0) {
+      context.fillStyle = `rgba(255, 60, 60, ${(state.plane.flash * 0.3).toFixed(2)})`;
+      context.fillRect(0, 0, FIELD.width, FIELD.height);
     }
   }
 
