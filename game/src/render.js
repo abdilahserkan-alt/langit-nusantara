@@ -4,8 +4,8 @@
 // runway. A cockpit instrument panel sits along the bottom, with ALT / SPD /
 // HDG on the HUD, plus fuel, wind, combo and a course progress bar.
 import {
-  FIELD, FONT, FUEL, LIVES, PALETTE, PLANE, RING_COUNT, RUNWAY_HALF_WIDTH,
-  RUNWAY_LENGTH, RUNWAY_Z, SCORE_LAND,
+  FIELD, FONT, FUEL, LEG_RING_COUNT, LEGS, LIVES, PALETTE, PLANE, RING_COUNT,
+  RUNWAY_HALF_WIDTH, RUNWAY_LENGTH, RUNWAY_Z, SCORE_LAND,
 } from './config.js';
 
 export const SCREEN_TITLE = 'title';
@@ -72,25 +72,42 @@ export function createRenderer(canvas) {
     };
   }
 
+  /** Blend two #rrggbb colours; t=0 gives a, t=1 gives b. */
+  function mix(a, b, t) {
+    const pa = parseInt(a.slice(1), 16);
+    const pb = parseInt(b.slice(1), 16);
+    const r = Math.round(((pa >> 16) & 255) + (((pb >> 16) & 255) - ((pa >> 16) & 255)) * t);
+    const g = Math.round(((pa >> 8) & 255) + (((pb >> 8) & 255) - ((pa >> 8) & 255)) * t);
+    const bl = Math.round((pa & 255) + ((pb & 255) - (pa & 255)) * t);
+    return `rgb(${r},${g},${bl})`;
+  }
+
   function drawSkySea(state) {
     const t = state.elapsed;
     const horizonY = 330 - state.plane.pitch * 260;
-    // Sky warms toward the horizon; higher altitude deepens the blue.
+    // Time of day: the sky warms from morning blue to sunset orange as the
+    // plane covers the course, so later legs look and feel different.
+    const phase = Math.max(0, Math.min(1, state.plane.z / (RUNWAY_Z + RUNWAY_LENGTH)));
     const sky = context.createLinearGradient(0, 0, 0, horizonY);
-    sky.addColorStop(0, PALETTE.skyTop);
-    sky.addColorStop(0.55, PALETTE.skyMid);
-    sky.addColorStop(0.85, PALETTE.skyLow);
-    sky.addColorStop(1, '#ffe0ae');
+    sky.addColorStop(0, mix(PALETTE.skyTop, '#241a4d', phase));
+    sky.addColorStop(0.55, mix(PALETTE.skyMid, '#c65a3c', phase));
+    sky.addColorStop(0.85, mix(PALETTE.skyLow, '#ffb454', phase));
+    sky.addColorStop(1, mix('#ffe0ae', '#ff9a3c', phase));
     context.fillStyle = sky;
     context.fillRect(0, 0, FIELD.width, Math.max(0, horizonY));
-    // Sun: glow, disc, slow-turning rays.
+    // Sun: glow, disc, slow-turning rays. It travels across the sky and
+    // turns orange as the mission runs late.
+    const sunX = 1050 - phase * 820;
+    const sunY = 110 + phase * 80;
+    const sunColor = mix('#fff3c4', '#ff9a3c', phase);
     context.save();
-    context.translate(1050, 110);
+    context.translate(sunX, sunY);
     context.fillStyle = 'rgba(255, 243, 196, 0.16)';
     context.beginPath();
     context.arc(0, 0, 110, 0, Math.PI * 2);
     context.fill();
-    context.strokeStyle = 'rgba(255, 243, 196, 0.5)';
+    context.strokeStyle = sunColor;
+    context.globalAlpha = 0.5;
     context.lineWidth = 3;
     for (let i = 0; i < 8; i += 1) {
       const a = (i / 8) * Math.PI * 2 + t * 0.05;
@@ -99,15 +116,16 @@ export function createRenderer(canvas) {
       context.lineTo(Math.cos(a) * 66, Math.sin(a) * 66);
       context.stroke();
     }
-    context.fillStyle = '#fff3c4';
+    context.globalAlpha = 1;
+    context.fillStyle = sunColor;
     context.beginPath();
-    context.arc(0, 0, 42, 0, Math.PI * 2);
+    context.arc(0, 0, 42 + phase * 14, 0, Math.PI * 2);
     context.fill();
     context.restore();
     // Sea
     const sea = context.createLinearGradient(0, horizonY, 0, FIELD.height);
-    sea.addColorStop(0, PALETTE.sea);
-    sea.addColorStop(1, PALETTE.seaDeep);
+    sea.addColorStop(0, mix(PALETTE.sea, '#8a5570', phase * 0.6));
+    sea.addColorStop(1, mix(PALETTE.seaDeep, '#4a2a52', phase * 0.6));
     context.fillStyle = sea;
     context.fillRect(0, horizonY, FIELD.width, FIELD.height - horizonY);
     // Sun glitter: a shimmering path on the water below the sun.
@@ -117,7 +135,7 @@ export function createRenderer(canvas) {
       const wobble = Math.sin(t * 1.4 + i * 1.3) * 14;
       const w = 60 - i;
       context.fillStyle = `rgba(255, 233, 168, ${Math.max(0.05, 0.34 - i * 0.012)})`;
-      context.fillRect(1050 - spread / 2 + wobble, y, Math.max(8, w), 2.5);
+      context.fillRect(sunX - spread / 2 + wobble, y, Math.max(8, w), 2.5);
     }
     // Animated wave glints drifting with the wind.
     context.fillStyle = 'rgba(255,255,255,0.16)';
@@ -269,20 +287,20 @@ export function createRenderer(canvas) {
       if (!p) continue;
       // Cap the drawn size: a storm right beside the camera must not
       // swallow the whole screen as one dark blob.
-      const r = Math.min(storm.r * p.s, 130);
+      const r = Math.min(storm.r * p.s, 110);
       if (r < 4) continue;
-      context.fillStyle = 'rgba(74,74,98,0.8)';
+      context.fillStyle = 'rgba(74,74,98,0.68)';
       context.beginPath();
       context.arc(p.x - r * 0.5, p.y, r * 0.6, 0, Math.PI * 2);
       context.arc(p.x + r * 0.4, p.y - r * 0.25, r * 0.7, 0, Math.PI * 2);
       context.arc(p.x + r * 0.95, p.y, r * 0.55, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = 'rgba(90,90,118,0.8)';
+      context.fillStyle = 'rgba(90,90,118,0.68)';
       context.beginPath();
       context.arc(p.x + r * 0.4, p.y - r * 0.25, r * 0.55, 0, Math.PI * 2);
       context.arc(p.x - r * 0.1, p.y - r * 0.4, r * 0.4, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = 'rgba(51,51,74,0.85)';
+      context.fillStyle = 'rgba(51,51,74,0.72)';
       context.beginPath();
       context.arc(p.x, p.y + r * 0.3, r * 0.7, 0, Math.PI * 2);
       context.fill();
@@ -320,6 +338,94 @@ export function createRenderer(canvas) {
       context.moveTo(p.x - r, p.y - flap);
       context.quadraticCurveTo(p.x, p.y + r * 0.4, p.x + r, p.y - flap);
       context.stroke();
+    }
+  }
+
+  /** The stranded fishing boat: SOS smoke until the supply drop, then a green flag. */
+  function drawBoat(state) {
+    const plane = state.plane;
+    const boat = state.boat;
+    const dz = boat.z - plane.z;
+    if (dz < 20 || dz > 4200) return;
+    const p = project(state, boat.x - plane.x, -plane.alt, dz);
+    if (!p) return;
+    const w = Math.max(10, 44 * p.s * 2.2);
+    const h = w * 0.28;
+    // Drop-zone ring on the water.
+    context.strokeStyle = boat.dropped ? 'rgba(125,220,138,0.7)' : 'rgba(255,217,77,0.55)';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(p.x, p.y, w * 2.6, Math.max(3, h * 0.5), 0, 0, Math.PI * 2);
+    context.stroke();
+    // Hull, cabin, mast.
+    context.fillStyle = '#7a4a26';
+    context.beginPath();
+    context.moveTo(p.x - w / 2, p.y - h * 0.4);
+    context.lineTo(p.x + w / 2, p.y - h * 0.4);
+    context.lineTo(p.x + w * 0.32, p.y + h * 0.4);
+    context.lineTo(p.x - w * 0.32, p.y + h * 0.4);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#f4ead8';
+    context.fillRect(p.x - w * 0.16, p.y - h * 1.1, w * 0.32, h * 0.7);
+    context.strokeStyle = '#5a3a20';
+    context.lineWidth = Math.max(1.5, w * 0.03);
+    context.beginPath();
+    context.moveTo(p.x, p.y - h * 1.1);
+    context.lineTo(p.x, p.y - h * 2.4);
+    context.stroke();
+    // Flag: red until rescued, green after.
+    context.fillStyle = boat.dropped ? '#7ddc8a' : '#ff5a5a';
+    context.beginPath();
+    context.moveTo(p.x, p.y - h * 2.4);
+    context.lineTo(p.x + w * 0.3, p.y - h * 2.1);
+    context.lineTo(p.x, p.y - h * 1.8);
+    context.closePath();
+    context.fill();
+    const t = state.elapsed;
+    if (!boat.dropped) {
+      // SOS smoke column, tall enough to read from far away: the signal is
+      // the point, so it rises well above the hull.
+      context.fillStyle = 'rgba(220,220,220,0.6)';
+      for (let i = 0; i < 4; i += 1) {
+        const rise = ((t * 16 + i * 26) % 110);
+        context.beginPath();
+        context.arc(p.x + Math.sin(t + i * 2) * 6, p.y - h * 2.4 - rise, 5 + i * 2.5, 0, Math.PI * 2);
+        context.fill();
+      }
+      if (dz < 1600) text('SOS — DROP SUPPLY', p.x, p.y - h * 2.4 - 118, 14, '#ffb454', 'center');
+    } else if (dz < 1600) {
+      text('TERSELAMATKAN ✓', p.x, p.y - h * 2.4 - 118, 14, '#7ddc8a', 'center');
+    }
+  }
+
+  /** Parachute crates falling after a supply drop. */
+  function drawSupplies(state) {
+    const plane = state.plane;
+    for (const crate of state.supplies) {
+      const dz = crate.z - plane.z;
+      if (dz < 12 || dz > 3000) continue;
+      const q = project(state, crate.x - plane.x, crate.y - plane.alt, dz);
+      if (!q) continue;
+      const r = Math.max(3, 26 * q.s);
+      // Parachute canopy.
+      context.fillStyle = 'rgba(255,255,255,0.9)';
+      context.beginPath();
+      context.arc(q.x, q.y - r * 1.6, r, Math.PI, 0);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = 'rgba(255,255,255,0.7)';
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.moveTo(q.x - r, q.y - r * 1.6);
+      context.lineTo(q.x, q.y - r * 0.4);
+      context.lineTo(q.x + r, q.y - r * 1.6);
+      context.stroke();
+      // Crate.
+      context.fillStyle = '#a8763e';
+      context.fillRect(q.x - r * 0.5, q.y - r * 0.4, r, r * 0.8);
+      context.fillStyle = '#7ddc8a';
+      context.fillRect(q.x - r * 0.5, q.y - r * 0.1, r, r * 0.2);
     }
   }
 
@@ -408,7 +514,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawRings(state) {
+  function drawRings(state, screen) {
     const plane = state.plane;
     const t = state.elapsed;
     const all = state.rings.concat(state.bonusRings).slice().sort((a, b) => b.z - a.z);
@@ -434,8 +540,9 @@ export function createRenderer(canvas) {
       context.beginPath();
       context.arc(p.x, p.y, r, 0, Math.PI * 2);
       context.stroke();
-      // Orbiting sparkles on the next ring.
-      if (isNext && r <= 180) {
+      // Orbiting sparkles on the next ring. Labels stay off the title
+      // backdrop so the cover stays clean.
+      if (screen !== SCREEN_TITLE && isNext && r <= 180) {
         context.fillStyle = '#ffffff';
         for (let i = 0; i < 3; i += 1) {
           const a = t * 2 + (i * Math.PI * 2) / 3;
@@ -444,7 +551,7 @@ export function createRenderer(canvas) {
           context.fill();
         }
         text(ring.bonus ? 'BONUS' : 'NEXT', p.x, p.y - r - 24, 15, PALETTE.ringNext, 'center');
-      } else if (ring.bonus && !ring.passed && r <= 180) {
+      } else if (screen !== SCREEN_TITLE && ring.bonus && !ring.passed && r <= 180) {
         text('BONUS', p.x, p.y - r - 12, 13, PALETTE.bonusRing, 'center');
       }
     }
@@ -627,6 +734,12 @@ export function createRenderer(canvas) {
       const rx = x0 + (x1 - x0) * (ring.z / total);
       context.fillRect(rx - 1, y - 3, 2, 10);
     }
+    // Leg boundaries.
+    context.fillStyle = '#ffffff';
+    for (const boundary of [state.rings[LEG_RING_COUNT].z, state.rings[LEG_RING_COUNT * 2].z]) {
+      const bx = x0 + (x1 - x0) * (boundary / total);
+      context.fillRect(bx - 1, y - 6, 2, 16);
+    }
     context.fillStyle = '#ffffff';
     const px = x0 + (x1 - x0) * Math.min(1, state.plane.z / total);
     context.beginPath();
@@ -671,6 +784,37 @@ export function createRenderer(canvas) {
     const dAlt = Math.round(next.alt - state.plane.alt);
     const arrow = dAlt > 20 ? '▲' : dAlt < -20 ? '▼' : '●';
     text(`RING ${dist} m  ${arrow} ${Math.abs(dAlt)} m`, ex, ey + 30, 16, PALETTE.ringNext, 'center');
+  }
+
+  /** Arrow toward the stranded boat while it is the next objective (leg 3). */
+  function drawBoatArrow(state) {
+    const boat = state.boat;
+    if (boat.judged || state.leg < 2) return;
+    const dz = boat.z - state.plane.z;
+    if (dz < 0 || dz > 2200) return;
+    const p = project(state, boat.x - state.plane.x, -state.plane.alt, dz);
+    if (!p) return;
+    if (p.x > 60 && p.x < FIELD.width - 60 && p.y > 60 && p.y < 560) {
+      text('▼ DROP SUPPLY', p.x, p.y - 40, 15, '#7ddc8a', 'center');
+      return;
+    }
+    const cx = FIELD.width / 2;
+    const cy = 330;
+    const angle = Math.atan2(p.y - cy, p.x - cx);
+    const ex = cx + Math.cos(angle) * 300;
+    const ey = cy + Math.sin(angle) * 190;
+    context.save();
+    context.translate(ex, ey);
+    context.rotate(angle);
+    context.fillStyle = '#7ddc8a';
+    context.beginPath();
+    context.moveTo(18, 0);
+    context.lineTo(-10, -12);
+    context.lineTo(-10, 12);
+    context.closePath();
+    context.fill();
+    context.restore();
+    text('SUPPLY', ex, ey + 30, 15, '#7ddc8a', 'center');
   }
 
   function drawInstruments(state) {
@@ -763,15 +907,25 @@ export function createRenderer(canvas) {
     } else if (!state.won) {
       text('RUNWAY AHEAD — DESCEND TO LAND', FIELD.width / 2, 42, 22, PALETTE.good, 'center');
     }
+    // Mission leg.
+    text(`LEG ${state.leg + 1}/3 · ${LEGS[state.leg].name}`, FIELD.width / 2, 108, 17, PALETTE.muted, 'center');
     drawProgressBar(state);
     drawNextRingArrow(state);
+    drawBoatArrow(state);
+    // Supply-drop callout when the boat is close ahead.
+    const boatDz = state.boat.z - plane.z;
+    const boatCallout = !state.boat.judged && state.leg >= 2 && boatDz > 0 && boatDz < 900;
+    if (boatCallout) {
+      text('▼ DROP SUPPLY — TERBANG RENDAH DI ATAS PERAHU!', FIELD.width / 2, 134, 20, '#7ddc8a', 'center');
+    }
     // Low-fuel and storm warnings.
+    const warnY = boatCallout ? 160 : 134;
     if (plane.fuel <= FUEL.lowWarn && state.lives > 0) {
       const blink = Math.floor(state.elapsed * 3) % 2 === 0;
-      if (blink) text('BAHAN BAKAR MENIPIS — LEWATI RING UNTUK ISI ULANG', FIELD.width / 2, 120, 20, PALETTE.danger, 'center');
+      if (blink) text('BAHAN BAKAR MENIPIS — LEWATI RING UNTUK ISI ULANG', FIELD.width / 2, warnY, 20, PALETTE.danger, 'center');
     }
     if (plane.inStorm) {
-      text('TURBULENSI — KELUAR DARI AWAN BADAI!', FIELD.width / 2, 146, 20, PALETTE.warn, 'center');
+      text('TURBULENSI — KELUAR DARI AWAN BADAI!', FIELD.width / 2, warnY + 26, 20, PALETTE.warn, 'center');
     }
     drawInstruments(state);
   }
@@ -794,11 +948,11 @@ export function createRenderer(canvas) {
   }
 
   const TITLE_LINES = [
-    'Terbang di atas kepulauan Indonesia, lewati 12 ring emas,',
-    'buru 2 ring bonus, hindari awan badai, hemat bahan bakar,',
-    'lalu mendarat di runway sebelum waktu habis.',
-    '← → / A D belok · ↑ ↓ / W S naik-turun · Shift gas · P jeda',
-    'M suara · Kombo ring beruntun hingga x3 · Angin mendorongmu!',
+    'Tiga leg misi: Ring Run, Slalom Pulau, Badai & Rescue.',
+    'Selamatkan nelayan — drop suplai terbang rendah di atas perahu.',
+    'Lewati 12 ring emas, buru 2 ring bonus, hindari badai bergerak,',
+    'hemat bahan bakar, lalu mendarat sebelum waktu habis.',
+    '← → / A D belok · ↑ ↓ / W S naik-turun · Shift gas · P jeda · M suara',
     '',
   ];
   const PAUSED_LINES = [
@@ -827,7 +981,9 @@ export function createRenderer(canvas) {
     // so the cover stays clean.
     if (screen !== SCREEN_TITLE) drawStorms(state);
     drawBirds(state);
-    drawRings(state);
+    drawBoat(state);
+    drawSupplies(state);
+    drawRings(state, screen);
     drawParticles(state);
     drawPlaneShadow(state);
     drawPlane(state);
@@ -838,22 +994,30 @@ export function createRenderer(canvas) {
       return;
     }
     drawHud(state);
+    // Leg / supply banner, fading out on its own timer.
+    if (state.banner) {
+      const b = state.banner;
+      context.globalAlpha = Math.min(1, b.t);
+      text(b.title, FIELD.width / 2, 250, 42, b.color, 'center');
+      text(b.sub, FIELD.width / 2, 284, 20, PALETTE.text, 'center');
+      context.globalAlpha = 1;
+    }
     if (screen === SCREEN_PAUSED) drawPanel('Jeda', PAUSED_LINES, 'Tekan P untuk lanjut');
     else if (screen === SCREEN_OVER) {
       const title = state.won ? 'Misi Selesai!' : 'Penerbangan Berakhir';
+      const supplyText = state.supplyState === 'done' ? 'berhasil +300'
+        : state.supplyState === 'missed' ? 'terlewat' : 'belum sempat';
       OVER_LINES[0] = finalLabel(state.score);
       OVER_LINES[1] = bestLabel(best);
       OVER_LINES[2] = state.won
-        ? `Ring ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 · Kombo maks x${state.maxCombo}`
+        ? `Ring ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 · Leg ${state.legPerfect}/2 sempurna`
         : `Ring dilewati: ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 — coba lagi!`;
       OVER_LINES[3] = state.won
-        ? `Bonus mendarat +${SCORE_LAND} · Bahan bakar +${state.fuelBonus} · Waktu +${state.timeScoreBonus}`
-        : `Sisa waktu ${Math.ceil(state.timeLeft)} dtk · Bahan bakar ${Math.round(state.plane.fuel)}%`;
+        ? `Leg +${state.legBonus} · Supply +${state.supplyBonus} · Mendarat +${SCORE_LAND}`
+        : `Leg ${state.leg + 1}/3 · Supply ${supplyText} · Sisa waktu ${Math.ceil(state.timeLeft)} dtk`;
       OVER_LINES[4] = state.won
-        ? (state.ringsPassed === RING_COUNT
-          ? 'Semua ring dilewati — pendaratan mulus!'
-          : `Pendaratan mulus! Ring terlewat: ${state.ringsMissed}`)
-        : 'Jangan menyerah — langit Nusantara menantimu.';
+        ? `Bahan bakar +${state.fuelBonus} · Waktu +${state.timeScoreBonus} · Kombo maks x${state.maxCombo}`
+        : `Bahan bakar ${Math.round(state.plane.fuel)}% · Kombo maks x${state.maxCombo} — jangan menyerah!`;
       drawPanel(title, OVER_LINES, 'Tekan Space atau klik untuk terbang lagi');
     }
     // Red flash vignette right after a crash.

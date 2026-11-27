@@ -10,6 +10,7 @@ export function createAudio() {
   let engineGain = null;
   let windGain = null;
   let windFilter = null;
+  let rumbleGain = null;
   let muted = false;
 
   function ensure() {
@@ -58,6 +59,15 @@ export function createAudio() {
     noise.connect(windFilter);
     windFilter.connect(windGain);
     windGain.connect(master);
+    // Storm rumble: the same noise through a low-pass, faded in inside a storm.
+    const rumbleFilter = context.createBiquadFilter();
+    rumbleFilter.type = 'lowpass';
+    rumbleFilter.frequency.value = 140;
+    rumbleGain = context.createGain();
+    rumbleGain.gain.value = 0;
+    noise.connect(rumbleFilter);
+    rumbleFilter.connect(rumbleGain);
+    rumbleGain.connect(master);
     noise.start();
     return true;
   }
@@ -89,10 +99,11 @@ export function createAudio() {
       return muted;
     },
     /** Called every frame while flying: engine pitch + wind follow the plane. */
-    update(throttle, speedKnots, flying) {
+    update(throttle, speedKnots, flying, inStorm) {
       if (!context || !flying) {
         if (engineGain) engineGain.gain.value = 0;
         if (windGain) windGain.gain.value = 0;
+        if (rumbleGain) rumbleGain.gain.value = 0;
         return;
       }
       const now = context.currentTime;
@@ -101,6 +112,7 @@ export function createAudio() {
       engineGain.gain.setTargetAtTime(0.05 + throttle * 0.05, now, 0.1);
       windGain.gain.setTargetAtTime(Math.min(0.16, speedKnots / 1600), now, 0.15);
       windFilter.frequency.setTargetAtTime(500 + speedKnots * 2.5, now, 0.15);
+      if (rumbleGain) rumbleGain.gain.setTargetAtTime(inStorm ? 0.16 : 0, now, 0.2);
     },
     ring(combo) {
       if (!ensure()) return;
@@ -113,6 +125,17 @@ export function createAudio() {
       if (!ensure()) return;
       const now = context.currentTime;
       [880, 1108, 1318, 1760].forEach((freq, i) => tone(freq, now + i * 0.08, 0.4, 'triangle', 0.22));
+    },
+    leg() {
+      if (!ensure()) return;
+      const now = context.currentTime;
+      [523, 659, 784, 1046].forEach((freq, i) => tone(freq, now + i * 0.09, 0.5, 'triangle', 0.2));
+    },
+    supply() {
+      if (!ensure()) return;
+      const now = context.currentTime;
+      tone(120, now, 0.25, 'sine', 0.4);
+      [392, 523, 659, 784].forEach((freq, i) => tone(freq, now + 0.1 + i * 0.09, 0.45, 'triangle', 0.2));
     },
     crash() {
       if (!ensure()) return;

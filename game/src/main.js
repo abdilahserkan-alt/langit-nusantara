@@ -5,9 +5,9 @@
 // ?seed=N fixes the islands, clouds and rings. ?shot=start|play|end (with &seed=N) stages that
 // scene instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
 // window.__langit exposes the live state for automated checks (read-only).
-import { BEST_KEY, LIVES, RING_COUNT, STEP } from './config.js';
+import { BEST_KEY, LEGS, LIVES, RING_COUNT, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_BONUS, EVENT_HIT, EVENT_LOW_FUEL, EVENT_OVER, EVENT_RING, EVENT_WIN } from './world.js';
+import { createWorld, EVENT_BONUS, EVENT_HIT, EVENT_LEG, EVENT_LOW_FUEL, EVENT_OVER, EVENT_RING, EVENT_SUPPLY, EVENT_WIN } from './world.js';
 import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -124,20 +124,32 @@ function runGame() {
     }
     const events = world.step(STEP, input.controls(), false);
     const plane = world.state.plane;
-    audio.update(plane.throttle, plane.speed, true);
+    audio.update(plane.throttle, plane.speed, true, plane.inStorm);
     if (events & EVENT_OVER) endGame();
     else if (events & EVENT_WIN) endGame();
-    else if (events & EVENT_RING) {
-      audio.ring(plane.combo);
-      announce(`Ring! ${world.state.ringsPassed} dari ${RING_COUNT}. Skor ${world.state.score}.`);
-    } else if (events & EVENT_BONUS) {
-      audio.bonus();
-      announce(`Ring bonus! +250. Skor ${world.state.score}.`);
-    } else if (events & EVENT_HIT) {
-      audio.crash();
-      announce(world.state.lives === 1 ? 'Jatuh! 1 nyawa tersisa.' : `Jatuh! ${world.state.lives} nyawa tersisa.`);
-    } else if (events & EVENT_LOW_FUEL) {
-      announce('Bahan bakar menipis! Lewati ring untuk isi ulang.');
+    else {
+      // Leg and supply events can share a step with a ring event, so they
+      // are handled on their own instead of in the chain below.
+      if (events & EVENT_LEG) {
+        audio.leg();
+        if (!(events & EVENT_RING)) announce(`Leg ${world.state.leg + 1} — ${LEGS[world.state.leg].name}. ${LEGS[world.state.leg].sub}.`);
+      }
+      if (events & EVENT_SUPPLY) {
+        audio.supply();
+        announce(`Supply berhasil dijatuhkan! +300. Skor ${world.state.score}.`);
+      }
+      if (events & EVENT_RING) {
+        audio.ring(plane.combo);
+        announce(`Ring! ${world.state.ringsPassed} dari ${RING_COUNT}. Skor ${world.state.score}.`);
+      } else if (events & EVENT_BONUS) {
+        audio.bonus();
+        announce(`Ring bonus! +250. Skor ${world.state.score}.`);
+      } else if (events & EVENT_HIT) {
+        audio.crash();
+        announce(world.state.lives === 1 ? 'Jatuh! 1 nyawa tersisa.' : `Jatuh! ${world.state.lives} nyawa tersisa.`);
+      } else if (events & EVENT_LOW_FUEL) {
+        announce('Bahan bakar menipis! Lewati ring untuk isi ulang.');
+      }
     }
   }
 

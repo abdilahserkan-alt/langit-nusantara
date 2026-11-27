@@ -1,14 +1,16 @@
 // The game's rules and state, with no drawing and no browser in it.
 // The plane flies forward (+z) over a sea with seeded islands, clouds and
-// storm cells, through 12 golden rings (plus 2 hidden bonus rings), then
-// lands on the runway. step() advances one fixed step and returns what
-// happened as bit flags.
+// storm cells, through 12 golden rings (plus 2 hidden bonus rings) in three
+// mission legs — Ring Run, Slalom Pulau, Badai & Rescue (a low supply drop
+// over a stranded fishing boat) — then lands on the runway. step() advances
+// one fixed step and returns what happened as bit flags.
 import {
-  BONUS_RING_COUNT, BONUS_RING_RADIUS, COMBO_MAX, FUEL, LIVES, PLANE,
-  RING_COUNT, RING_FIRST_Z, RING_RADIUS, RING_SPACING, RUNWAY_HALF_WIDTH,
-  RUNWAY_LENGTH, RUNWAY_Z, SCORE_BONUS_RING, SCORE_FUEL_PER_UNIT, SCORE_LAND,
-  SCORE_RING, SCORE_TIME_PER_SECOND, STORM_COUNT, STORM_RADIUS, TIME_BONUS_PER_RING,
-  TIME_LIMIT, WIND,
+  BOAT, BONUS_RING_COUNT, BONUS_RING_RADIUS, COMBO_MAX, FUEL, LEGS,
+  LEG_RING_COUNT, LEG_SPACING, LIVES, PLANE, RING_COUNT, RING_FIRST_Z,
+  RING_RADIUS, RUNWAY_HALF_WIDTH, RUNWAY_LENGTH, RUNWAY_Z, SCORE_BONUS_RING,
+  SCORE_FUEL_PER_UNIT, SCORE_LAND, SCORE_LEG, SCORE_LEG_PERFECT,
+  SCORE_RING, SCORE_SUPPLY, SCORE_TIME_PER_SECOND, STORM_COUNT,
+  STORM_DRIFT, STORM_RADIUS, TIME_BONUS_PER_RING, TIME_LIMIT, WIND,
 } from './config.js';
 
 export const EVENT_RING = 1;
@@ -17,6 +19,15 @@ export const EVENT_WIN = 4;
 export const EVENT_OVER = 8;
 export const EVENT_BONUS = 16;
 export const EVENT_LOW_FUEL = 32;
+export const EVENT_LEG = 64;
+export const EVENT_SUPPLY = 128;
+
+/** Gap in metres from ring i to ring i + 1: the spacing of the leg ring i + 1 belongs to. */
+function gapAfter(i) {
+  const next = i + 1;
+  return next < LEG_RING_COUNT ? LEG_SPACING[0]
+    : next < LEG_RING_COUNT * 2 ? LEG_SPACING[1] : LEG_SPACING[2];
+}
 
 export function createWorld(random) {
   const plane = {
@@ -30,21 +41,29 @@ export function createWorld(random) {
   // next (at most ~110 m altitude and ~150 m sideways between neighbours)
   // and trend downward toward the runway, so the next ring stays in view
   // and reachable, and the final rings set up a landing approach instead
-  // of leaving the plane too high to descend in time.
+  // of leaving the plane too high to descend in time. Leg 2 (Slalom Pulau)
+  // swings wide side to side (±380 m) with tighter spacing, so it reads
+  // as a different challenge from leg 1's gentle line.
   let ringAlt = 450 + random() * 400; // first ring stays reachable from the 600 m start
   let ringX = (random() - 0.5) * 200;
+  let ringZ = RING_FIRST_Z;
   for (let i = 0; i < RING_COUNT; i += 1) {
     rings.push({
       x: ringX,
       alt: ringAlt,
-      z: RING_FIRST_Z + i * RING_SPACING,
+      z: ringZ,
       r: RING_RADIUS,
       passed: false,
       missed: false,
       bonus: false,
     });
     ringAlt = Math.max(300, Math.min(1150, ringAlt + (random() - 0.5) * 220 - 60));
-    ringX = Math.max(-260, Math.min(260, ringX + (random() - 0.5) * 300));
+    if (i + 1 >= LEG_RING_COUNT && i + 1 < LEG_RING_COUNT * 2) {
+      ringX = Math.max(-380, Math.min(380, ringX + (random() - 0.5) * 600));
+    } else {
+      ringX = Math.max(-260, Math.min(260, ringX + (random() - 0.5) * 300));
+    }
+    ringZ += gapAfter(i);
   }
   // Hidden bonus rings: smaller, red-gold, off the main line, worth more.
   // They sit between two main rings, far to one side and at a different height.
@@ -54,7 +73,7 @@ export function createWorld(random) {
     bonusRings.push({
       x: anchor.x + (i === 0 ? -260 : 260),
       alt: Math.max(250, Math.min(1100, anchor.alt + (i === 0 ? 220 : -200))),
-      z: anchor.z + RING_SPACING / 2,
+      z: anchor.z + gapAfter(3 + i * 4) / 2,
       r: BONUS_RING_RADIUS,
       passed: false,
       missed: false,
@@ -85,18 +104,30 @@ export function createWorld(random) {
     });
   }
   // Storm cells: dark clouds hovering near the course line. Flying through
-  // one shakes the plane and slows it, but never crashes it.
+  // one shakes the plane and slows it, but never crashes it. Leg 3 gets
+  // four extra cells hugging the course, and every cell drifts with the
+  // wind, so the danger moves while you fly.
+  const stormAnchors = [1, 2, 4, 5, 7, 8, 9, 10, 11, 10];
   const storms = [];
   for (let i = 0; i < STORM_COUNT; i += 1) {
-    const anchor = rings[1 + i * 2];
+    const anchor = rings[stormAnchors[i]];
+    const inLeg3 = stormAnchors[i] >= LEG_RING_COUNT * 2;
     storms.push({
-      x: anchor.x + (random() - 0.5) * 420,
+      x: anchor.x + (random() - 0.5) * (inLeg3 ? 300 : 460),
       y: anchor.alt + (random() - 0.5) * 260,
       z: anchor.z + 150 + random() * 200,
       r: STORM_RADIUS * (0.8 + random() * 0.5),
       flash: random() * Math.PI * 2,
     });
   }
+  // Stranded fishing boat in leg 3, on the line between rings 9 and 10:
+  // fly low over it (under 380 m, within 200 m sideways) to drop supplies.
+  const boat = {
+    x: Math.max(-300, Math.min(300, (rings[8].x + rings[9].x) / 2)),
+    z: (rings[8].z + rings[9].z) / 2,
+    judged: false,
+    dropped: false,
+  };
   // Bird flocks: ambient life, drifting across the sky.
   const birds = [];
   for (let i = 0; i < 8; i += 1) {
@@ -111,13 +142,18 @@ export function createWorld(random) {
   }
   const particles = [];
   const trail = []; // contrail points behind the plane, {x, y, z, age}
+  const supplies = []; // parachute crates falling after a supply drop, {x, y, z, vy}
   const state = {
     plane, rings, bonusRings, islands, clouds, storms, birds, particles, trail,
+    boat, supplies,
     score: 0, lives: LIVES, level: 1, elapsed: 0,
     ringsPassed: 0, bonusPassed: 0, ringsMissed: 0, won: false,
     timeLeft: TIME_LIMIT, timeBonus: 0, nextRing: 0,
     wind: 0, maxCombo: 1, fuelBonus: 0, timeScoreBonus: 0,
     lowFuelWarned: false,
+    leg: 0, legBonus: 0, legPerfect: 0, legStartMissed: 0,
+    supplyBonus: 0, supplyState: 'pending', // pending | done | missed
+    banner: null, // {title, sub, color, t} — leg / supply announcements
   };
 
   function reset() {
@@ -147,8 +183,11 @@ export function createWorld(random) {
       ring.passed = false;
       ring.missed = false;
     }
+    boat.judged = false;
+    boat.dropped = false;
     particles.length = 0;
     trail.length = 0;
+    supplies.length = 0;
     state.score = 0;
     state.lives = LIVES;
     state.level = 1;
@@ -165,12 +204,22 @@ export function createWorld(random) {
     state.fuelBonus = 0;
     state.timeScoreBonus = 0;
     state.lowFuelWarned = false;
+    state.leg = 0;
+    state.legBonus = 0;
+    state.legPerfect = 0;
+    state.legStartMissed = 0;
+    state.supplyBonus = 0;
+    state.supplyState = 'pending';
+    state.banner = null;
   }
 
-  /** Lateral wind at a course position: smooth gusts that reverse along the route. */
+  /** Lateral wind at a course position: smooth gusts that reverse along the route, stronger in later legs. */
+  const leg2Z = rings[LEG_RING_COUNT].z;
+  const leg3Z = rings[LEG_RING_COUNT * 2].z;
   function windAt(z) {
-    return Math.sin(z * 0.0016) * 0.7 * WIND.max
-      + Math.sin(z * 0.00053 + 1.7) * 0.3 * WIND.max;
+    const mult = z < leg2Z ? WIND.legMult[0] : z < leg3Z ? WIND.legMult[1] : WIND.legMult[2];
+    return (Math.sin(z * 0.0016) * 0.7 * WIND.max
+      + Math.sin(z * 0.00053 + 1.7) * 0.3 * WIND.max) * mult;
   }
 
   function burst(x, y, z, color, count, speed) {
@@ -267,6 +316,10 @@ export function createWorld(random) {
     if (plane.invulnerable > 0) plane.invulnerable = Math.max(0, plane.invulnerable - dt);
     if (plane.shake > 0) plane.shake = Math.max(0, plane.shake - dt * 1.4);
     if (plane.flash > 0) plane.flash = Math.max(0, plane.flash - dt * 1.2);
+    if (state.banner) {
+      state.banner.t -= dt;
+      if (state.banner.t <= 0) state.banner = null;
+    }
 
     // Contrail: a fading ribbon of points behind the plane.
     trail.push({ x: plane.x, y: plane.alt, z: plane.z, age: 0 });
@@ -293,6 +346,22 @@ export function createWorld(random) {
       bird.x += bird.speed * dt;
       bird.z -= 4 * dt;
       if (bird.x > 700) bird.x = -700;
+    }
+    // Storm cells drift with the wind too, so the danger moves while you fly.
+    for (const storm of storms) {
+      storm.x += state.wind * STORM_DRIFT * dt;
+      if (storm.x > 560) storm.x = -560;
+      else if (storm.x < -560) storm.x = 560;
+    }
+    // Dropped supply crates fall on their parachutes until they splash down.
+    for (let i = supplies.length - 1; i >= 0; i -= 1) {
+      const crate = supplies[i];
+      crate.vy = Math.min(120, crate.vy + 90 * dt);
+      crate.y -= crate.vy * dt;
+      if (crate.y <= 4) {
+        burst(crate.x, 6, crate.z, '#ffffff', 12, 40);
+        supplies.splice(i, 1);
+      }
     }
 
     // Rings: judged as the plane crosses each ring's z.
@@ -334,6 +403,46 @@ export function createWorld(random) {
         events |= EVENT_BONUS;
       } else {
         ring.missed = true;
+      }
+    }
+
+    // Mission legs: crossing into the next leg pays a leg bonus, plus a
+    // perfect-leg bonus when no ring was missed in the leg just finished.
+    const legNow = state.nextRing < LEG_RING_COUNT ? 0
+      : state.nextRing < LEG_RING_COUNT * 2 ? 1 : 2;
+    if (!harmless && legNow > state.leg) {
+      const missedInLeg = state.ringsMissed - state.legStartMissed;
+      state.legBonus += SCORE_LEG;
+      state.score += SCORE_LEG;
+      let sub = `${LEGS[legNow].sub}  ·  Bonus leg +${SCORE_LEG}`;
+      if (missedInLeg === 0) {
+        state.legPerfect += 1;
+        state.legBonus += SCORE_LEG_PERFECT;
+        state.score += SCORE_LEG_PERFECT;
+        sub += `  ·  Leg sempurna +${SCORE_LEG_PERFECT}`;
+      }
+      state.legStartMissed = state.ringsMissed;
+      state.leg = legNow;
+      state.banner = { title: `LEG ${legNow + 1} — ${LEGS[legNow].name}`, sub, color: '#ffd94d', t: 2.8 };
+      events |= EVENT_LEG;
+    }
+
+    // Supply drop: judged as the plane crosses the boat's z — low and close
+    // drops the crate on its parachute; flying past high or wide misses it.
+    if (!harmless && !boat.judged && plane.z >= boat.z) {
+      boat.judged = true;
+      if (Math.abs(plane.x - boat.x) < BOAT.dropRadius && plane.alt < BOAT.maxAlt) {
+        boat.dropped = true;
+        state.supplyState = 'done';
+        state.supplyBonus = SCORE_SUPPLY;
+        state.score += SCORE_SUPPLY;
+        supplies.push({ x: plane.x, y: plane.alt - 20, z: plane.z, vy: 0 });
+        burst(boat.x, 10, boat.z, '#7ddc8a', 20, 60);
+        state.banner = { title: `SUPPLY DROPPED! +${SCORE_SUPPLY}`, sub: 'Nelayan terselamatkan — lanjut ke ring berikutnya', color: '#7ddc8a', t: 2.6 };
+        events |= EVENT_SUPPLY;
+      } else {
+        state.supplyState = 'missed';
+        state.banner = { title: 'SUPPLY TERLEWAT', sub: 'Terbang lebih rendah di atas perahu lain kali', color: '#aab4c4', t: 2.2 };
       }
     }
 

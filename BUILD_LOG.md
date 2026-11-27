@@ -157,13 +157,97 @@ Subagen koordinator (Muse) merombak game secara besar-besaran:
 - Lingkungan sesi 3: Node v24.22.1, Chromium headless-shell 159
   (Google Chrome for Testing 159.0.8154.6) via playwright-core 1.65.1.
 
-## Yang belum selesai (setelah sesi 3)
+## Sesi 4 — perbaikan Round 3: tiga leg misi + rescue (27 Nov 2026, ~09:00–10:15 WIB)
 
-- Perubahan sesi 3 harus di-commit dan di-push ke
+Adrian memilih memperbaiki game dan kirim ulang sebelum Round 3 tutup
+(Jumat 27 Nov 19:57 WIB) setelah Round 2 menempatkan entri di peringkat
+7036/13681 (skor 368420) — skor hampir tidak bergerak dari Round 1
+(365201) walau game sudah dimaksimalkan, jadi putaran ini harus benar-benar
+terasa bedanya, bukan polish kecil. Arahan tambahan Adrian: "kerja lebih
+keras untuk mendapatkan hasil maksimal". Subagen koordinator (Muse):
+
+**Gameplay — tiga leg misi dengan karakter beda**
+- Kursus kini tiga leg @ 4 ring: **Leg 1 Ring Run** (jalur tenang),
+  **Leg 2 Slalom Pulau** (ring zig-zag sampai ±380 m, jarak antar ring
+  260 m, angin 1,25x), **Leg 3 Badai & Rescue** (badai lebih padat,
+  angin 1,5x). Jarak total kursus 420 → runway di 3980 m (dulu 4440 m).
+- **Bonus leg** +150 saat masuk leg baru, **+200 lagi bila leg yang
+  selesai tanpa ring terlewat** ("leg sempurna"), lengkap dengan banner
+  besar di tengah layar + fanfare dan pengumuman.
+- **Misi rescue**: perahu nelayan kandas di Leg 3 (di antara ring 9 dan
+  10) dengan asap SOS, zona drop, dan panah penunjuk; terbang di bawah
+  380 m dan dalam 200 m untuk menjatuhkan suplai berparasut (**+300**,
+  peti jatuh dengan parasut lalu percikan air, perahu berganti bendera
+  hijau "TERSELAMATKAN ✓"). Autopilot ikut menyelam ke perahu.
+- **Badai bergerak**: 10 sel badai (dulu 6, 4 tambahan mengapit jalur
+  Leg 3) yang hanyut mengikuti angin; rendernya dilunakkan (cap 110 px,
+  alfa ~0,7) supaya tidak menelan layar saat dekat.
+
+**Langit berubah sepanjang misi**
+- Fase hari mengikuti progres rute: langit pagi biru → senja oranye,
+  matahari bergerak menyeberangi langit dan membesar + memerah, kilau
+  matahari di laut mengikuti, laut ikut menghangat. Leg 3 diterbangkan
+  di cahaya senja.
+
+**Audio**
+- Fanfare pergantian leg, bunyi drop suplai (dentuman rendah + arpeggio),
+  dan gemuruh badai (noise low-pass yang muncul saat di dalam badai).
+
+**HUD / layar**
+- Indikator "LEG n/3 · NAMA LEG", penanda batas leg di progress bar,
+  panah penunjuk perahu + callout "DROP SUPPLY — TERBANG RENDAH!",
+  layar akhir dengan rincian leg (+700), supply (+300), bahan bakar
+  dan waktu; layar judul diperbarui (3 leg + rescue); label ring
+  disembunyikan di backdrop judul supaya cover bersih.
+
+**Verifikasi dan perbaikan nyata selama sesi ini**
+- Simulasi Node (harness `/tmp/sim.mjs`, autopilot sama dengan
+  `shots.js`): **12/12 ring + supply berhasil + mendarat di 14/14 seed**
+  (skor 5345–5367, 3 nyawa utuh, bahan bakar ~95%), dan dengan boost
+  cerdas (gas hanya saat lurus) tetap 12/12 di 7/7 seed (bahan bakar
+  88–91%). Skor autopilot naik dari 4324–4339 (sesi 3) ke 5345–5367.
+  Boost penuh tanpa henti kehilangan 1 ring di 1/7 seed — itu pilihan
+  pemain, bukan cacat: boost terus-menerus memang seharusnya berisiko
+  di slalom.
+- Playtest headless (Playwright-core 1.49.1 + Chromium headless-shell
+  1255): Space memulai, Shift 185 → 227 kt, mouse mengarahkan (vx 47),
+  P jeda/lanjut, M tanpa error; **0 page/console/network error**.
+- Screenshot diperiksa satu per satu dan diperbaiki: shot `rescue`
+  pertama menelan perahu di bawah frame (proyeksi chase view) dan badai
+  menutupi ring — staging digeser ke 700 m sebelum perahu, asap SOS
+  ditinggikan + label dinaikkan, badai dilunakkan, dan seed terbaik
+  (seed 3) dipilih setelah membandingkan seed 1/2/3; shot `land`
+  pertama menyembunyikan runway di balik panel instrumen — staging
+  diubah ke 250 m sebelum threshold di bawah 180 m sehingga strip
+  runway kini terlihat jelas di samping pesawat.
+
+## Hasil validasi akhir sesi 4 (27 Nov 2026)
+
+- `dossier.json`: 643.569 byte (< 1,5 MiB), md5
+  `87171c91017db130c1effcf3a6f4408b`, deterministik antar run (dua build
+  menghasilkan file identik byte-per-byte).
+- `game/`: 9 file, 85.281 byte total (< 993 file / 48 MiB), tanpa symlink;
+  `index.html` 850 byte (< 1 MiB); `vendor/makefun-game.ts` identik kit;
+  tanpa referensi `http(s)://` di `game/`.
+- Screenshot (semua 1280×720 JPEG, pertama by name = cover):
+  - `1-start.jpg` — 117.321 byte
+  - `2-play.jpg` — 114.448 byte (`?shot=rescue&seed=3`)
+  - `3-end.jpg` — 98.085 byte ("Misi Selesai!", 12/12, skor 5360)
+  - `4-land.jpg` — 86.214 byte (runway "27" + tower + village)
+  (semua < 256 KiB)
+- Autopilot: 12/12 ring + supply di 14 seed (skor 5345–5367); playtest
+  headless tanpa page/console/network error (lihat atas).
+- Total baris sumber: 2.280 baris (game + main.ts + serve.ts).
+- Lingkungan sesi 4: Node v24.22.1, Chromium headless-shell 1255
+  via playwright-core 1.49.1 (diinstal di `~/workspace/flight-game/verify-tools/`).
+
+## Yang belum selesai (setelah sesi 4)
+
+- Perubahan sesi 4 harus di-commit dan di-push ke
   https://github.com/abdilahserkan-alt/langit-nusantara (branch main);
   `gh` CLI sudah login sebagai abdilahserkan-alt.
 - Setelah push: agen induk membangun ulang bundle transkrip
   (dengan `--muse-usage`, seperti perbaikan sebelumnya) dan Adrian
   mengirim ulang entri lewat dialog "Fix and resubmit" di make.fun
-  sebelum Round 2 tutup Jumat 27 Nov 2026 jam 07:57 WIB, lalu
+  sebelum Round 3 tutup Jumat 27 Nov 2026 jam 19:57 WIB, lalu
   menandatangani dengan wallet Solana yang sudah terhubung.
