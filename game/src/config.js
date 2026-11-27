@@ -1,10 +1,11 @@
 // Langit Nusantara — tuning numbers and colours in one place.
 // A fixed 1280x720 logical field; the renderer scales it to the window.
 // Original arcade flight game: fly a small prop plane over Indonesian
-// islands, through 12 golden target rings (plus 2 hidden bonus rings),
-// past storm clouds and gusts, then land on the runway — in three mission
-// legs: Ring Run, Slalom Pulau, and Badai & Rescue (a low supply drop
-// over a stranded fishing boat), as the sky turns from morning to sunset.
+// islands, through 16 golden target rings (plus 2 hidden bonus rings),
+// past storm clouds and gusts, then land on the runway — in four mission
+// legs: Ring Run, Slalom Pulau, Badai & Rescue (a low supply drop over a
+// stranded fishing boat), and Finale, a calm golden descent home under a
+// rainbow once the storm has passed.
 export const FIELD = { width: 1280, height: 720 };
 
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
@@ -22,24 +23,26 @@ export const PLANE = {
 };
 
 export const LIVES = 3;
-export const RING_COUNT = 12;
+export const RING_COUNT = 16;
 export const RING_RADIUS = 75; // metres
-/** Three mission legs of 4 rings each; spacing differs per leg (slalom is tighter). */
+/** Four mission legs of 4 rings each; spacing differs per leg (slalom is tighter, finale is a calm descent). */
 export const LEG_RING_COUNT = 4;
-export const LEG_SPACING = [300, 260, 300]; // metres along the course, per leg
+export const LEG_SPACING = [300, 260, 300, 280]; // metres along the course, per leg
 export const LEGS = [
   { name: 'RING RUN', sub: 'Lewati ring emas pembuka' },
   { name: 'SLALOM PULAU', sub: 'Slalom antar pulau — angin lebih kencang' },
   { name: 'BADAI & RESCUE', sub: 'Selamatkan nelayan, lalu mendarat' },
+  { name: 'FINALE', sub: 'Badai berlalu — terbang pulang ke pangkalan' },
 ];
 export const RING_FIRST_Z = 420;
 export const BONUS_RING_COUNT = 2; // hidden red-gold rings off the main line
 export const BONUS_RING_RADIUS = 55;
-// Last ring z = 420 + 3*300 + 4*260 + 4*300 = 3560; runway starts 420 m later.
-export const RUNWAY_Z = RING_FIRST_Z
-  + LEG_SPACING[0] * (LEG_RING_COUNT - 1)
-  + LEG_SPACING[1] * LEG_RING_COUNT
-  + LEG_SPACING[2] * LEG_RING_COUNT + 420;
+// Last ring z = 420 + 3*300 + 4*260 + 4*300 + 4*280 = 4680; runway starts 420 m later.
+export const RUNWAY_Z = (() => {
+  let z = RING_FIRST_Z;
+  for (let l = 0; l < LEGS.length; l += 1) z += LEG_SPACING[l] * (l === 0 ? LEG_RING_COUNT - 1 : LEG_RING_COUNT);
+  return z + 420;
+})();
 export const RUNWAY_LENGTH = 420;
 export const RUNWAY_HALF_WIDTH = 55;
 export const TIME_LIMIT = 120; // seconds to finish the course
@@ -55,9 +58,9 @@ export const FUEL = {
 };
 
 export const WIND = {
-  max: 16, // m/s lateral gust at its strongest (leg 1); legs 2 and 3 are stronger
+  max: 16, // m/s lateral gust at its strongest (leg 1); legs 2 and 3 are stronger, the finale is calm again
   drift: 0.55, // how much of the wind pushes the plane sideways
-  legMult: [1, 1.25, 1.5], // wind multiplier per mission leg
+  legMult: [1, 1.25, 1.5, 1], // wind multiplier per mission leg
 };
 
 /** Stranded fishing boat in leg 3: fly low over it to drop supplies. */
@@ -76,9 +79,14 @@ export const SCORE_LAND = 250;
 export const SCORE_LEG = 150; // finishing a mission leg
 export const SCORE_LEG_PERFECT = 200; // ...with no missed ring in that leg
 export const SCORE_SUPPLY = 300; // supply drop over the stranded boat
+export const SCORE_PERFECT_LAND = 150; // landing with all 3 lives intact
+export const SCORE_BONUS_HUNTER = 250; // passing both hidden bonus rings
 export const SCORE_FUEL_PER_UNIT = 2; // landing bonus per fuel unit left
 export const SCORE_TIME_PER_SECOND = 5; // landing bonus per second left
 export const COMBO_MAX = 3; // consecutive rings multiply ring score up to x3
+
+/** Speedboats cruising the sea below the course: ambient life, no collision. */
+export const SPEEDBOAT_COUNT = 3;
 
 export const PALETTE = {
   backdrop: '#0b1020',

@@ -95,6 +95,25 @@ export function createRenderer(canvas) {
     sky.addColorStop(1, mix('#ffe0ae', '#ff9a3c', phase));
     context.fillStyle = sky;
     context.fillRect(0, 0, FIELD.width, Math.max(0, horizonY));
+    // Rainbow: once the plane is past the storm zone (leg 4), the storm has
+    // passed — a wide arc in the sky, fading in as the finale begins.
+    const rainbowStart = state.rings[LEG_RING_COUNT * 3].z;
+    const rainbowT = Math.max(0, Math.min(1, (state.plane.z - rainbowStart) / 600));
+    if (rainbowT > 0) {
+      const rcx = 420;
+      const rcy = horizonY + 30;
+      const bands = ['#ff5a5a', '#ff9a3c', '#ffd94d', '#7ddc8a', '#5ea3d8', '#9a7ddc'];
+      context.save();
+      context.globalAlpha = 0.5 * rainbowT;
+      for (let i = 0; i < bands.length; i += 1) {
+        context.strokeStyle = bands[i];
+        context.lineWidth = 9;
+        context.beginPath();
+        context.arc(rcx, rcy, 300 - i * 9, Math.PI, 0);
+        context.stroke();
+      }
+      context.restore();
+    }
     // Sun: glow, disc, slow-turning rays. It travels across the sky and
     // turns orange as the mission runs late.
     const sunX = 1050 - phase * 820;
@@ -228,6 +247,36 @@ export function createRenderer(canvas) {
           drawPalm(px, p.y - h * 0.1, Math.max(8, h * 0.5));
         }
       }
+      // Lighthouse island: a red-white striped tower whose beam sweeps the
+      // dusk as the mission runs late.
+      if (island.lighthouse && w > 60) {
+        const tx = p.x + w * 0.3;
+        const ty = p.y - h * 0.4;
+        const th = Math.max(18, h * 1.5);
+        context.fillStyle = '#f4ead8';
+        context.fillRect(tx - 4, ty - th, 8, th);
+        context.fillStyle = '#d64541';
+        context.fillRect(tx - 4, ty - th * 0.66, 8, th * 0.16);
+        context.fillRect(tx - 4, ty - th * 0.33, 8, th * 0.16);
+        context.fillStyle = '#ffd94d';
+        context.beginPath();
+        context.arc(tx, ty - th - 3, 4, 0, Math.PI * 2);
+        context.fill();
+        const phase = Math.max(0, Math.min(1, state.plane.z / (RUNWAY_Z + RUNWAY_LENGTH)));
+        if (phase > 0.35) {
+          const beam = t * 0.9;
+          context.save();
+          context.globalAlpha = 0.16 + phase * 0.14;
+          context.fillStyle = '#fff3c4';
+          context.beginPath();
+          context.moveTo(tx, ty - th);
+          context.lineTo(tx + Math.cos(beam) * 150, ty - th + Math.sin(beam) * 40);
+          context.lineTo(tx + Math.cos(beam) * 150, ty - th + Math.sin(beam) * 40 + 16);
+          context.closePath();
+          context.fill();
+          context.restore();
+        }
+      }
       // A tiny fishing village on the bigger islands.
       if (island.village && w > 150) {
         for (let i = 0; i < 3; i += 1) {
@@ -338,6 +387,71 @@ export function createRenderer(canvas) {
       context.moveTo(p.x - r, p.y - flap);
       context.quadraticCurveTo(p.x, p.y + r * 0.4, p.x + r, p.y - flap);
       context.stroke();
+    }
+  }
+
+  /** 3D distance from the plane to the nearest storm cell, in metres. */
+  function stormProximity(state) {
+    const plane = state.plane;
+    let best = Infinity;
+    for (const storm of state.storms) {
+      const dx = plane.x - storm.x;
+      const dy = plane.alt - storm.y;
+      const dz = plane.z - storm.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /** Rain streaks: light near a storm cell, heavy inside one. */
+  function drawRain(state) {
+    const plane = state.plane;
+    const t = state.elapsed;
+    const nearest = stormProximity(state);
+    const intensity = plane.inStorm ? 1 : Math.max(0, Math.min(1, 1 - (nearest - 150) / 900));
+    if (intensity <= 0.02) return;
+    const count = Math.round(46 * intensity);
+    context.strokeStyle = `rgba(200, 220, 240, ${(0.34 * intensity).toFixed(2)})`;
+    context.lineWidth = 1.5;
+    for (let i = 0; i < count; i += 1) {
+      const x = ((i * 137 + t * 620) % 1400) - 60;
+      const y = ((i * 89 + t * 980) % 760) - 20;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x - 12, y + 30);
+      context.stroke();
+    }
+  }
+
+  /** Speedboats cruising the sea, with a white wake trailing behind. */
+  function drawSpeedboats(state) {
+    const plane = state.plane;
+    const t = state.elapsed;
+    for (const boat of state.speedboats) {
+      const dz = boat.z - plane.z;
+      if (dz < 20 || dz > 4200) continue;
+      const p = project(state, boat.x - plane.x, -plane.alt, dz);
+      if (!p) continue;
+      const w = Math.max(4, 26 * p.s * 2.2);
+      if (w < 4) continue;
+      const wake = Math.sin(t * 2 + boat.phase) * 2;
+      context.strokeStyle = 'rgba(255,255,255,0.5)';
+      context.lineWidth = Math.max(1, w * 0.08);
+      context.beginPath();
+      context.moveTo(p.x - boat.dir * w * 0.5, p.y);
+      context.lineTo(p.x - boat.dir * w * 2.2, p.y + wake);
+      context.stroke();
+      context.fillStyle = '#f4f6f8';
+      context.beginPath();
+      context.moveTo(p.x - w * 0.5, p.y);
+      context.lineTo(p.x + w * 0.5, p.y);
+      context.lineTo(p.x + w * 0.3, p.y + w * 0.3);
+      context.lineTo(p.x - w * 0.3, p.y + w * 0.3);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#d64541';
+      context.fillRect(p.x - w * 0.12, p.y - w * 0.28, w * 0.24, w * 0.28);
     }
   }
 
@@ -736,8 +850,8 @@ export function createRenderer(canvas) {
     }
     // Leg boundaries.
     context.fillStyle = '#ffffff';
-    for (const boundary of [state.rings[LEG_RING_COUNT].z, state.rings[LEG_RING_COUNT * 2].z]) {
-      const bx = x0 + (x1 - x0) * (boundary / total);
+    for (let l = 1; l < LEGS.length; l += 1) {
+      const bx = x0 + (x1 - x0) * (state.rings[l * LEG_RING_COUNT].z / total);
       context.fillRect(bx - 1, y - 6, 2, 16);
     }
     context.fillStyle = '#ffffff';
@@ -905,10 +1019,11 @@ export function createRenderer(canvas) {
       const dist = Math.max(0, Math.round(next.z - plane.z));
       text(`NEXT RING ${dist} m`, FIELD.width / 2, 42, 22, PALETTE.ringNext, 'center');
     } else if (!state.won) {
-      text('RUNWAY AHEAD — DESCEND TO LAND', FIELD.width / 2, 42, 22, PALETTE.good, 'center');
+      const dist = Math.max(0, Math.round(RUNWAY_Z - plane.z));
+      text(dist > 0 ? `RUNWAY ${dist} m — TURUN UNTUK MENDARAT` : 'RUNWAY AHEAD — DESCEND TO LAND', FIELD.width / 2, 42, 22, PALETTE.good, 'center');
     }
     // Mission leg.
-    text(`LEG ${state.leg + 1}/3 · ${LEGS[state.leg].name}`, FIELD.width / 2, 108, 17, PALETTE.muted, 'center');
+    text(`LEG ${state.leg + 1}/${LEGS.length} · ${LEGS[state.leg].name}`, FIELD.width / 2, 108, 17, PALETTE.muted, 'center');
     drawProgressBar(state);
     drawNextRingArrow(state);
     drawBoatArrow(state);
@@ -926,6 +1041,11 @@ export function createRenderer(canvas) {
     }
     if (plane.inStorm) {
       text('TURBULENSI — KELUAR DARI AWAN BADAI!', FIELD.width / 2, warnY + 26, 20, PALETTE.warn, 'center');
+    }
+    // Nearest storm closing in: an early warning before the turbulence hits.
+    const nearestStorm = stormProximity(state);
+    if (!plane.inStorm && nearestStorm < 600 && state.lives > 0) {
+      text(`BADAI DEKAT ${Math.round(nearestStorm)} m — SIAP-SIAP!`, FIELD.width / 2, warnY + 52, 20, PALETTE.warn, 'center');
     }
     drawInstruments(state);
   }
@@ -948,10 +1068,10 @@ export function createRenderer(canvas) {
   }
 
   const TITLE_LINES = [
-    'Tiga leg misi: Ring Run, Slalom Pulau, Badai & Rescue.',
+    'Empat leg misi: Ring Run, Slalom Pulau, Badai & Rescue, Finale.',
     'Selamatkan nelayan — drop suplai terbang rendah di atas perahu.',
-    'Lewati 12 ring emas, buru 2 ring bonus, hindari badai bergerak,',
-    'hemat bahan bakar, lalu mendarat sebelum waktu habis.',
+    'Lewati 16 ring emas, buru 2 ring bonus, hindari badai bergerak,',
+    'hemat bahan bakar — hujan di badai, pelangi setelahnya, lalu mendarat.',
     '← → / A D belok · ↑ ↓ / W S naik-turun · Shift gas · P jeda · M suara',
     '',
   ];
@@ -960,7 +1080,7 @@ export function createRenderer(canvas) {
     '← → / A D belok · ↑ ↓ / W S naik-turun · Shift gas',
     'P / Esc lanjut · M suara · Space mulai ulang',
   ];
-  const OVER_LINES = ['', '', '', '', ''];
+  const OVER_LINES = ['', '', '', '', '', ''];
 
   /** Paint one frame: sky, sea, islands, runway, rings, plane, HUD or a panel. */
   function draw(state, screen, best) {
@@ -974,12 +1094,14 @@ export function createRenderer(canvas) {
     context.setTransform(view.scale, 0, 0, view.scale, view.x + sx * view.scale, view.y + sy * view.scale);
     drawSkySea(state);
     drawIslands(state);
+    drawSpeedboats(state);
     drawRunway(state);
     drawContrail(state);
     drawClouds(state);
     // Storms are gameplay obstacles: the title backdrop flies without them
     // so the cover stays clean.
     if (screen !== SCREEN_TITLE) drawStorms(state);
+    if (screen !== SCREEN_TITLE) drawRain(state);
     drawBirds(state);
     drawBoat(state);
     drawSupplies(state);
@@ -1010,14 +1132,19 @@ export function createRenderer(canvas) {
       OVER_LINES[0] = finalLabel(state.score);
       OVER_LINES[1] = bestLabel(best);
       OVER_LINES[2] = state.won
-        ? `Ring ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 · Leg ${state.legPerfect}/2 sempurna`
+        ? `Ring ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 · Leg ${state.legPerfect}/${LEGS.length - 1} sempurna`
         : `Ring dilewati: ${state.ringsPassed}/${RING_COUNT} · Bonus ${state.bonusPassed}/2 — coba lagi!`;
       OVER_LINES[3] = state.won
         ? `Leg +${state.legBonus} · Supply +${state.supplyBonus} · Mendarat +${SCORE_LAND}`
-        : `Leg ${state.leg + 1}/3 · Supply ${supplyText} · Sisa waktu ${Math.ceil(state.timeLeft)} dtk`;
+        : `Leg ${state.leg + 1}/${LEGS.length} · Supply ${supplyText} · Sisa waktu ${Math.ceil(state.timeLeft)} dtk`;
       OVER_LINES[4] = state.won
         ? `Bahan bakar +${state.fuelBonus} · Waktu +${state.timeScoreBonus} · Kombo maks x${state.maxCombo}`
         : `Bahan bakar ${Math.round(state.plane.fuel)}% · Kombo maks x${state.maxCombo} — jangan menyerah!`;
+      // Extra bonuses, only when one was earned.
+      const extras = [];
+      if (state.won && state.perfectLandBonus > 0) extras.push(`Pendaratan Sempurna +${state.perfectLandBonus}`);
+      if (state.won && state.bonusHunterBonus > 0) extras.push(`Pemburu Bonus +${state.bonusHunterBonus}`);
+      OVER_LINES[5] = extras.length ? extras.join(' · ') : '';
       drawPanel(title, OVER_LINES, 'Tekan Space atau klik untuk terbang lagi');
     }
     // Red flash vignette right after a crash.

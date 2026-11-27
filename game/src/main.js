@@ -122,9 +122,11 @@ function runGame() {
       audio.update(0.65, 175, false);
       return;
     }
+    const wasInStorm = world.state.plane.inStorm;
     const events = world.step(STEP, input.controls(), false);
     const plane = world.state.plane;
     audio.update(plane.throttle, plane.speed, true, plane.inStorm);
+    if (plane.inStorm && !wasInStorm) audio.thunder();
     if (events & EVENT_OVER) endGame();
     else if (events & EVENT_WIN) endGame();
     else {

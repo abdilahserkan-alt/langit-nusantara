@@ -143,6 +143,14 @@ export function createAudio() {
       tone(90, now, 0.5, 'sine', 0.5);
       tone(55, now + 0.05, 0.6, 'sine', 0.4);
     },
+    /** Thunder clap on flying into a storm cell: two low rolling tones. */
+    thunder() {
+      if (!ensure()) return;
+      const now = context.currentTime;
+      tone(58, now, 1.3, 'sine', 0.5);
+      tone(42, now + 0.12, 1.6, 'sine', 0.35);
+      tone(90, now + 0.05, 0.5, 'sine', 0.2);
+    },
     win() {
       if (!ensure()) return;
       const now = context.currentTime;

@@ -251,3 +251,99 @@ keras untuk mendapatkan hasil maksimal". Subagen koordinator (Muse):
   mengirim ulang entri lewat dialog "Fix and resubmit" di make.fun
   sebelum Round 3 tutup Jumat 27 Nov 2026 jam 19:57 WIB, lalu
   menandatangani dengan wallet Solana yang sudah terhubung.
+
+## Sesi 5 — perbaikan FINAL: leg keempat Finale + hujan & pelangi (27 Nov 2026, ~21:16–22:00 WIB)
+
+Round 3 menempatkan entri di peringkat 2863/17578 (skor 486321) — naik
+besar dari Round 2 (7036/13681, skor 368420), tapi gap ke 50 besar masih
+~2.813 peringkat. Ini ronde terakhir (tutup Sabtu 28 Nov 2026 07:57 WIB),
+jadi sesi ini mendorong kualitas semaksimal mungkin dengan perubahan yang
+benar-benar terasa, tanpa merusak yang sudah jalan. Subagen koordinator
+(Muse):
+
+**Gameplay — leg keempat "FINALE — PULANG KE PANGKALAN"**
+- Kursus kini empat leg @ 4 ring, **16 ring emas** total (dulu 12):
+  **Leg 4 Finale** menukik tenang dari ketinggian ke arah runway
+  (ring turun ~90–150 m tiap ring, lantai 230 m), angin kembali tenang
+  (1,0x setelah 1,5x di Leg 3), menyiapkan pendaratan — bukan sekadar
+  perpanjangan datar. Jarak total kursus 420 → runway di 5100 m.
+- **Bonus baru yang adil**: **Pendaratan Sempurna +150** (mendarat
+  dengan 3 nyawa utuh) dan **Pemburu Bonus +250** (melewati kedua ring
+  bonus tersembunyi) — keduanya tampil di rincian layar akhir.
+- `RUNWAY_Z`, `gapAfter` dan `windAt` digeneralisasi dari daftar leg
+  (dulu hardcode 3 leg) supaya leg keempat konsisten di semua tempat:
+  ring, angin, bonus leg, progress bar, dan HUD.
+
+**Cuaca yang lebih hidup — hujan di badai, pelangi setelahnya**
+- **Hujan**: garis-garis hujan miring muncul di dekat sel badai (makin
+  deras makin dekat) dan lebat saat pesawat di dalam badai; peringatan
+  baru "BADAI DEKAT xxx m — SIAP-SIAP!" di HUD saat sel badai mendekat.
+- **Pelangi**: busur enam warna muncul di langit begitu pesawat masuk
+  Leg 4 — badai sudah berlalu, langit senja + pelangi jadi penutup misi.
+- **Guntur**: bunyi guntur (dua nada rendah bergulir) saat pesawat
+  masuk ke dalam sel badai; gemuruh badai yang sudah ada tetap jalan.
+
+**Pemandangan lebih kaya**
+- **Pulau mercusuar**: satu pulau bermercusuar garis merah-putih dengan
+  sorot lampu yang menyapu saat senja; pulau naik 26 → 32.
+- **Speedboat**: 3 perahu cepat melaju di laut dengan jejak buih, murni
+  ambience tanpa tabrakan; burung naik 8 → 12 kawanan.
+
+**HUD / layar**
+- Indikator "LEG n/4 · NAMA LEG", penanda batas leg di progress bar
+  kini 3 garis (satu per batas leg), jarak runway tampil di HUD saat
+  tidak ada ring lagi ("RUNWAY 249 m — TURUN UNTUK MENDARAT"), layar
+  akhir menampilkan "Leg 3/3 sempurna" + baris bonus baru, layar judul
+  diperbarui (4 leg, 16 ring).
+
+**Verifikasi dan perbaikan nyata selama sesi ini**
+- Simulasi Node (harness `~/workspace/flight-game/verify-tools/sim.mjs`,
+  autopilot sama dengan `shots.js`): **16/16 ring + supply berhasil +
+  mendarat di 24/24 seed** (skor 7062–7092, 3 nyawa utuh, bahan bakar
+  ~96%), naik dari 5345–5367 (sesi 4). Dengan boost penuh tanpa henti
+  tetap menang 7/7 seed (6/7 misi penuh; 1 seed kehilangan 1 ring —
+  pilihan pemain yang berisiko, seperti di sesi 4, bukan cacat).
+- Playtest headless (Playwright-core 1.49.1 + Chromium headless-shell
+  1255): Space memulai, Shift 185 → 227 kt, mouse mengarahkan (vx 47),
+  P jeda/lanjut, M tanpa error; **0 page/console/network error**.
+- Satu bug nyata tertangkap simulasi: edit config sempat menghapus
+  ekspor `RING_RADIUS` — sim langsung gagal import dan diperbaiki
+  sebelum lanjut.
+- Screenshot diperiksa satu per satu: pelangi dan mercusuar terlihat
+  jelas di shot land dan end, hujan dan peringatan turbulensi terlihat
+  di shot rescue, judul menampilkan 4 leg + 16 ring.
+
+## Hasil validasi akhir sesi 5 (27 Nov 2026)
+
+- `dossier.json`: 691.011 byte (< 1,5 MiB), md5
+  `c9aa93d0b7c8d087c2bccaeee0c5fc2f`, deterministik antar run (dua build
+  menghasilkan file identik byte-per-byte).
+- `game/`: 9 file, 93.443 byte total (< 993 file / 48 MiB), tanpa symlink;
+  `index.html` 850 byte (< 1 MiB); `vendor/makefun-game.ts` identik kit;
+  tanpa referensi `http(s)://` di `game/`; semua file .js lolos
+  `node --check`.
+- Screenshot (semua 1280×720 JPEG, pertama by name = cover):
+  - `1-start.jpg` — 111.329 byte (judul: 4 leg, 16 ring)
+  - `2-play.jpg` — 120.455 byte (`?shot=rescue&seed=3`: hujan,
+    turbulensi, SOS, mercusuar)
+  - `3-end.jpg` — 111.221 byte ("Misi Selesai!", 16/16, skor 7082,
+    pelangi + mercusuar)
+  - `4-land.jpg` — 102.377 byte (pelangi besar di langit senja,
+    "RUNWAY 249 m — TURUN UNTUK MENDARAT")
+  (semua < 256 KiB)
+- Autopilot: 16/16 ring + supply di 24 seed (skor 7062–7092); playtest
+  headless tanpa page/console/network error (lihat atas).
+- Total baris sumber: 2.492 baris (game + main.ts + serve.ts).
+- Lingkungan sesi 5: Node v24.22.1, Chromium headless-shell 1255
+  via playwright-core 1.49.1 (diinstal di `~/workspace/flight-game/verify-tools/`).
+
+## Yang belum selesai (setelah sesi 5)
+
+- Perubahan sesi 5 harus di-commit dan di-push ke
+  https://github.com/abdilahserkan-alt/langit-nusantara (branch main);
+  `gh` CLI sudah login sebagai abdilahserkan-alt.
+- Setelah push: agen induk membangun ulang bundle transkrip
+  (dengan `--muse-usage`, seperti perbaikan sebelumnya) dan Adrian
+  mengirim ulang entri lewat dialog "Fix and resubmit" di make.fun
+  sebelum FINAL tutup Sabtu 28 Nov 2026 jam 07:57 WIB, lalu
+  menandatangani dengan wallet Solana yang sudah terhubung.

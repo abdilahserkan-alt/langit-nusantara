@@ -3,11 +3,12 @@
 // and its ES modules, no library and no network request), and the program hands it in. It copies
 // game/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
 // summary the judge reads, with the vendored make.fun library. Fly a prop plane over Indonesian
-// islands, through 12 golden rings and 2 hidden bonus rings in three mission legs (Ring Run,
-// Slalom Pulau, Badai & Rescue with a low supply drop over a stranded fishing boat), past
-// drifting storm clouds and gusts that strengthen per leg, as the sky turns from morning to
-// sunset, then land on the runway: chase view, lit cockpit instruments, and ALT / SPD / HDG on
-// the HUD, with title, play, pause and game-over screens.
+// islands, through 16 golden rings and 2 hidden bonus rings in four mission legs (Ring Run,
+// Slalom Pulau, Badai & Rescue with a low supply drop over a stranded fishing boat, and Finale,
+// a calm golden descent home under a rainbow once the storm has passed), past drifting storm
+// clouds and gusts that strengthen per leg, rain in the storms, a lighthouse island and cruising
+// speedboats, as the sky turns from morning to sunset, then land on the runway: chase view, lit
+// cockpit instruments, and ALT / SPD / HDG on the HUD, with title, play, pause and game-over screens.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

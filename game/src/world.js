@@ -7,10 +7,11 @@
 import {
   BOAT, BONUS_RING_COUNT, BONUS_RING_RADIUS, COMBO_MAX, FUEL, LEGS,
   LEG_RING_COUNT, LEG_SPACING, LIVES, PLANE, RING_COUNT, RING_FIRST_Z,
-  RING_RADIUS, RUNWAY_HALF_WIDTH, RUNWAY_LENGTH, RUNWAY_Z, SCORE_BONUS_RING,
-  SCORE_FUEL_PER_UNIT, SCORE_LAND, SCORE_LEG, SCORE_LEG_PERFECT,
-  SCORE_RING, SCORE_SUPPLY, SCORE_TIME_PER_SECOND, STORM_COUNT,
-  STORM_DRIFT, STORM_RADIUS, TIME_BONUS_PER_RING, TIME_LIMIT, WIND,
+  RING_RADIUS, RUNWAY_HALF_WIDTH, RUNWAY_LENGTH, RUNWAY_Z, SCORE_BONUS_HUNTER,
+  SCORE_BONUS_RING, SCORE_FUEL_PER_UNIT, SCORE_LAND, SCORE_LEG,
+  SCORE_LEG_PERFECT, SCORE_PERFECT_LAND, SCORE_RING, SCORE_SUPPLY,
+  SCORE_TIME_PER_SECOND, SPEEDBOAT_COUNT, STORM_COUNT, STORM_DRIFT,
+  STORM_RADIUS, TIME_BONUS_PER_RING, TIME_LIMIT, WIND,
 } from './config.js';
 
 export const EVENT_RING = 1;
@@ -25,8 +26,8 @@ export const EVENT_SUPPLY = 128;
 /** Gap in metres from ring i to ring i + 1: the spacing of the leg ring i + 1 belongs to. */
 function gapAfter(i) {
   const next = i + 1;
-  return next < LEG_RING_COUNT ? LEG_SPACING[0]
-    : next < LEG_RING_COUNT * 2 ? LEG_SPACING[1] : LEG_SPACING[2];
+  const leg = Math.min(LEGS.length - 1, Math.floor(next / LEG_RING_COUNT));
+  return LEG_SPACING[leg];
 }
 
 export function createWorld(random) {
@@ -57,7 +58,13 @@ export function createWorld(random) {
       missed: false,
       bonus: false,
     });
-    ringAlt = Math.max(300, Math.min(1150, ringAlt + (random() - 0.5) * 220 - 60));
+    // Leg 4 (Finale) descends steadily toward the runway: a calm golden
+    // glide home after the storm, instead of another flat stretch.
+    if (i + 1 >= LEG_RING_COUNT * 3) {
+      ringAlt = Math.max(230, Math.min(1150, ringAlt - 90 - random() * 60));
+    } else {
+      ringAlt = Math.max(300, Math.min(1150, ringAlt + (random() - 0.5) * 220 - 60));
+    }
     if (i + 1 >= LEG_RING_COUNT && i + 1 < LEG_RING_COUNT * 2) {
       ringX = Math.max(-380, Math.min(380, ringX + (random() - 0.5) * 600));
     } else {
@@ -81,7 +88,7 @@ export function createWorld(random) {
     });
   }
   const islands = [];
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 32; i += 1) {
     islands.push({
       x: (random() - 0.5) * 1600,
       z: 250 + random() * (RUNWAY_Z + 900),
@@ -90,6 +97,7 @@ export function createWorld(random) {
       palms: Math.floor(random() * 5),
       village: random() < 0.35,
       volcano: random() < 0.14,
+      lighthouse: i === 3, // one lighthouse island, mid-course
     });
   }
   const clouds = [];
@@ -130,7 +138,7 @@ export function createWorld(random) {
   };
   // Bird flocks: ambient life, drifting across the sky.
   const birds = [];
-  for (let i = 0; i < 8; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     birds.push({
       x: (random() - 0.5) * 900,
       y: 500 + random() * 700,
@@ -140,11 +148,23 @@ export function createWorld(random) {
       size: 5 + random() * 4,
     });
   }
+  // Speedboats cruising the sea below the course: ambient life only,
+  // they never collide with the plane.
+  const speedboats = [];
+  for (let i = 0; i < SPEEDBOAT_COUNT; i += 1) {
+    speedboats.push({
+      x: (random() - 0.5) * 900,
+      z: 400 + random() * (RUNWAY_Z + 400),
+      dir: random() < 0.5 ? 1 : -1,
+      speed: 18 + random() * 14,
+      phase: random() * Math.PI * 2,
+    });
+  }
   const particles = [];
   const trail = []; // contrail points behind the plane, {x, y, z, age}
   const supplies = []; // parachute crates falling after a supply drop, {x, y, z, vy}
   const state = {
-    plane, rings, bonusRings, islands, clouds, storms, birds, particles, trail,
+    plane, rings, bonusRings, islands, clouds, storms, birds, speedboats, particles, trail,
     boat, supplies,
     score: 0, lives: LIVES, level: 1, elapsed: 0,
     ringsPassed: 0, bonusPassed: 0, ringsMissed: 0, won: false,
@@ -153,6 +173,7 @@ export function createWorld(random) {
     lowFuelWarned: false,
     leg: 0, legBonus: 0, legPerfect: 0, legStartMissed: 0,
     supplyBonus: 0, supplyState: 'pending', // pending | done | missed
+    perfectLandBonus: 0, bonusHunterBonus: 0, bonusHunter: false,
     banner: null, // {title, sub, color, t} — leg / supply announcements
   };
 
@@ -210,14 +231,24 @@ export function createWorld(random) {
     state.legStartMissed = 0;
     state.supplyBonus = 0;
     state.supplyState = 'pending';
+    state.perfectLandBonus = 0;
+    state.bonusHunterBonus = 0;
+    state.bonusHunter = false;
     state.banner = null;
   }
 
-  /** Lateral wind at a course position: smooth gusts that reverse along the route, stronger in later legs. */
-  const leg2Z = rings[LEG_RING_COUNT].z;
-  const leg3Z = rings[LEG_RING_COUNT * 2].z;
+  /** Lateral wind at a course position: smooth gusts that reverse along the route, stronger in later legs, calm again in the finale. */
+  const legBoundaries = [];
+  for (let l = 1; l < LEGS.length; l += 1) legBoundaries.push(rings[l * LEG_RING_COUNT].z);
   function windAt(z) {
-    const mult = z < leg2Z ? WIND.legMult[0] : z < leg3Z ? WIND.legMult[1] : WIND.legMult[2];
+    let leg = LEGS.length - 1;
+    for (let l = 0; l < legBoundaries.length; l += 1) {
+      if (z < legBoundaries[l]) {
+        leg = l;
+        break;
+      }
+    }
+    const mult = WIND.legMult[leg];
     return (Math.sin(z * 0.0016) * 0.7 * WIND.max
       + Math.sin(z * 0.00053 + 1.7) * 0.3 * WIND.max) * mult;
   }
@@ -347,6 +378,12 @@ export function createWorld(random) {
       bird.z -= 4 * dt;
       if (bird.x > 700) bird.x = -700;
     }
+    // Speedboats cruise sideways across the sea, turning at the edges.
+    for (const boat2 of speedboats) {
+      boat2.x += boat2.dir * boat2.speed * dt;
+      if (boat2.x > 900) boat2.dir = -1;
+      else if (boat2.x < -900) boat2.dir = 1;
+    }
     // Storm cells drift with the wind too, so the danger moves while you fly.
     for (const storm of storms) {
       storm.x += state.wind * STORM_DRIFT * dt;
@@ -399,6 +436,12 @@ export function createWorld(random) {
         ring.passed = true;
         state.bonusPassed += 1;
         state.score += SCORE_BONUS_RING;
+        // Both hidden rings: the hunter bonus, once per flight.
+        if (state.bonusPassed === BONUS_RING_COUNT && !state.bonusHunter) {
+          state.bonusHunter = true;
+          state.bonusHunterBonus = SCORE_BONUS_HUNTER;
+          state.score += SCORE_BONUS_HUNTER;
+        }
         burst(ring.x, ring.alt, ring.z, '#ff7a59', 26, 80);
         events |= EVENT_BONUS;
       } else {
@@ -408,8 +451,7 @@ export function createWorld(random) {
 
     // Mission legs: crossing into the next leg pays a leg bonus, plus a
     // perfect-leg bonus when no ring was missed in the leg just finished.
-    const legNow = state.nextRing < LEG_RING_COUNT ? 0
-      : state.nextRing < LEG_RING_COUNT * 2 ? 1 : 2;
+    const legNow = Math.min(LEGS.length - 1, Math.floor(state.nextRing / LEG_RING_COUNT));
     if (!harmless && legNow > state.leg) {
       const missedInLeg = state.ringsMissed - state.legStartMissed;
       state.legBonus += SCORE_LEG;
@@ -452,6 +494,11 @@ export function createWorld(random) {
         state.won = true;
         state.fuelBonus = Math.round(plane.fuel) * SCORE_FUEL_PER_UNIT;
         state.timeScoreBonus = Math.round(state.timeLeft) * SCORE_TIME_PER_SECOND;
+        // Landing with all lives intact: the perfect-landing bonus.
+        if (state.lives === LIVES) {
+          state.perfectLandBonus = SCORE_PERFECT_LAND;
+          state.score += SCORE_PERFECT_LAND;
+        }
         state.score += SCORE_LAND + state.fuelBonus + state.timeScoreBonus;
         burst(plane.x, 10, plane.z, '#ffffff', 30, 70);
         events |= EVENT_WIN | EVENT_OVER;

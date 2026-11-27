@@ -6,42 +6,48 @@
 
 Game penerbangan arcade original untuk bounty [make.fun “Make the best flight game”](https://make.fun/bounty/best-flight-game-20261126-0057) ($500, tutup Sabtu 28 Nov 2026 jam 07:57 WIB).
 
-Terbangkan pesawat kecil di atas laut dan kepulauan Indonesia dalam tiga
-leg misi — Ring Run, Slalom Pulau, dan Badai & Rescue — lewati 12 ring
-emas, buru 2 ring bonus tersembunyi, hindari awan badai yang bergerak dan
-hembusan angin yang makin kencang, hemat bahan bakar, selamatkan nelayan
-dengan drop suplai terbang rendah di atas perahunya — lalu turun dan
-mendarat di runway sebelum waktu habis (120 detik), sementara langit
-berubah dari pagi ke senja. Jatuh ke laut menghilangkan 1 dari 3 nyawa.
-Ring beruntun membangun kombo skor hingga x3; setiap ring menambah waktu
-dan mengisi bahan bakar; leg yang diselesaikan tanpa ring terlewat memberi
-bonus sempurna.
+Terbangkan pesawat kecil di atas laut dan kepulauan Indonesia dalam empat
+leg misi — Ring Run, Slalom Pulau, Badai & Rescue, dan Finale — lewati 16
+ring emas, buru 2 ring bonus tersembunyi, hindari awan badai yang bergerak
+dan hembusan angin yang makin kencang, hemat bahan bakar, selamatkan
+nelayan dengan drop suplai terbang rendah di atas perahunya — lalu turun
+dan mendarat di runway sebelum waktu habis (120 detik), sementara langit
+berubah dari pagi ke senja, hujan turun di badai, dan pelangi muncul begitu
+badai berlalu. Jatuh ke laut menghilangkan 1 dari 3 nyawa. Ring beruntun
+membangun kombo skor hingga x3; setiap ring menambah waktu dan mengisi
+bahan bakar; leg yang diselesaikan tanpa ring terlewat memberi bonus
+sempurna; mendarat dengan 3 nyawa utuh memberi bonus pendaratan sempurna.
 
 ## Fitur
 
-- **Misi 3 leg**: Ring Run (jalur tenang), Slalom Pulau (ring zig-zag
+- **Misi 4 leg**: Ring Run (jalur tenang), Slalom Pulau (ring zig-zag
   lebar, jarak rapat, angin 1,25x), Badai & Rescue (badai lebih padat,
-  angin 1,5x, misi drop suplai +300) — lengkap dengan banner pergantian
-  leg, bonus leg (+150) dan bonus leg sempurna (+200).
+  angin 1,5x, misi drop suplai +300), Finale (turun tenang ke runway di
+  bawah pelangi, angin kembali 1x) — lengkap dengan banner pergantian
+  leg, bonus leg (+150) dan bonus leg sempurna (+200), bonus pendaratan
+  sempurna (+150) dan bonus Pemburu Bonus (+250 untuk kedua ring bonus).
 - **Rescue**: perahu nelayan kandas dengan asap SOS dan zona drop — terbang
   di bawah 380 m dan dalam 200 m untuk menjatuhkan suplai berparasut.
 - **Visual**: langit yang berubah dari pagi ke senja (matahari bergerak
-  dan memerah), laut beranimasi dengan kilau matahari, pulau detail
-  (pantai, pohon palem, desa nelayan, gunung berapi berasap), awan bergerak,
-  burung, bayangan pesawat di laut, jejak asap (contrail), lampu runway,
-  windsock, dan menara kontrol.
-- **Gameplay**: 12 ring + 2 ring bonus, angin yang mendorong pesawat,
-  awan badai yang bergerak mengikuti angin (turbulensi + melambat),
-  bahan bakar (boost menguras tangki, ring mengisi ulang, tangki kosong =
-  melayang), kombo skor, bonus waktu, dan progress bar rute dengan
-  penanda batas leg.
+  dan memerah), hujan di dalam dan di dekat badai, pelangi setelah badai
+  berlalu, laut beranimasi dengan kilau matahari, pulau detail (pantai,
+  pohon palem, desa nelayan, gunung berapi berasap, pulau mercusuar
+  dengan sorot lampu), awan bergerak, burung, speedboat, bayangan pesawat
+  di laut, jejak asap (contrail), lampu runway, windsock, dan menara
+  kontrol.
+- **Gameplay**: 16 ring + 2 ring bonus, angin yang mendorong pesawat,
+  awan badai yang bergerak mengikuti angin (turbulensi + melambat,
+  peringatan badai dekat + guntur saat masuk badai), bahan bakar (boost
+  menguras tangki, ring mengisi ulang, tangki kosong = melayang), kombo
+  skor, bonus waktu, dan progress bar rute dengan penanda batas leg.
 - **Audio**: suara mesin, angin, denting ring, fanfare leg, bunyi drop
-  suplai, dan gemuruh badai — semuanya disintesis WebAudio di dalam kode,
-  tanpa file dan tanpa network.
+  suplai, gemuruh badai dan guntur — semuanya disintesis WebAudio di
+  dalam kode, tanpa file dan tanpa network.
 - **Polish**: layar judul animasi, menu jeda, layar akhir dengan rincian
-  skor (ring, bonus, leg, supply, kombo, bahan bakar dan waktu), panah
-  penunjuk ring berikutnya dan perahu, peringatan bahan bakar dan
-  turbulensi, getar layar dan kilat merah saat jatuh.
+  skor (ring, bonus, leg, supply, pendaratan sempurna, pemburu bonus,
+  kombo, bahan bakar dan waktu), panah penunjuk ring berikutnya dan
+  perahu, peringatan bahan bakar, badai dekat dan turbulensi, getar layar
+  dan kilat merah saat jatuh.
 
 ## Cara main
 
